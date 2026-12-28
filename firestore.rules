@@ -1,0 +1,142 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: rooms
+// Document ID: {roomCode} — format "BT-XXXX" (matches ^BT-[0-9]{4}$)
+// Fields:
+//   - roomCode: string (required, immutable, must equal document ID {roomCode})
+//   - createdAt: number (required, immutable, > 0, epoch ms)
+//   - updatedAt: number (required, > 0, >= createdAt, monotonic on update, epoch ms)
+//   - teamAName: string (required, 0..60 chars)
+//   - teamBName: string (required, 0..60 chars)
+//   - hideOpponentInternals: bool (required)
+//   - mechs: list (required, max 24 entries; CombatMechState snapshots)
+//
+// Notes:
+//   - No PII (email, phone, user profiles, credentials) is stored in /rooms.
+//   - Players share a 6-character room code (BT-XXXX) across Android & iPad.
+//   - Anonymous Auth is optional in the client (src/services/share.ts tries
+//     signInAnonymously and falls back gracefully if disabled in Firebase Console).
+//   - To require Anonymous Auth after enabling it in Firebase Console
+//     (Authentication -> Sign-in method -> Anonymous):
+//       1. Uncomment `isAuthenticated() &&` in the `get`, `create`, and `update`
+//          rules under `match /rooms/{roomCode}` below.
+//       2. Redeploy with: `firebase deploy --only firestore:rules`
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated (ready for Anonymous Auth hardening)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Validate room code format: BT-XXXX (4 digits)
+    function isValidRoomCode(code) {
+      return code is string && code.matches('^BT-[0-9]{4}$');
+    }
+
+    // Validate required fields exist on the resulting document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields were not modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string length bounds (prevents DoS / 1MB payload attacks)
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate that a list is bounded in length
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    // ===============================================================
+    // Domain Validators (called in BOTH create and update)
+    // ===============================================================
+
+    function isValidRoom(data, roomCode) {
+      let allowedFields = [
+        'roomCode',
+        'createdAt',
+        'updatedAt',
+        'teamAName',
+        'teamBName',
+        'hideOpponentInternals',
+        'mechs'
+      ];
+
+      return hasRequiredFields(allowedFields)
+        && hasOnlyAllowedFields(allowedFields)
+        && isValidRoomCode(roomCode)
+        && data.roomCode is string
+        && data.roomCode == roomCode
+        && data.createdAt is number
+        && data.createdAt > 0
+        && data.updatedAt is number
+        && data.updatedAt > 0
+        && data.updatedAt >= data.createdAt
+        && isValidString(data.teamAName, 0, 60)
+        && isValidString(data.teamBName, 0, 60)
+        && data.hideOpponentInternals is bool
+        && isValidList(data.mechs, 24);
+    }
+
+    // ===============================================================
+    // Live-Room Sync Collection: /rooms/{roomCode}
+    // ===============================================================
+
+    match /rooms/{roomCode} {
+      // Allow direct lookup by exact valid room code only (no enumeration).
+      // To enforce Anonymous Auth, prepend: `isAuthenticated() &&`
+      allow get: if isValidRoomCode(roomCode);
+
+      // Explicitly deny listing so attackers cannot enumerate active room codes.
+      allow list: if false;
+
+      // Allow creating a new room with a valid BT-XXXX code and strict schema.
+      // To enforce Anonymous Auth, prepend: `isAuthenticated() &&`
+      allow create: if isValidRoom(request.resource.data, roomCode);
+
+      // Allow updating an existing room with strict schema, immutable identity/
+      // creation timestamp, and monotonic updatedAt.
+      // Note: setDoc(..., { merge: true }) is evaluated against the merged result.
+      // To enforce Anonymous Auth, prepend: `isAuthenticated() &&`
+      allow update: if isValidRoom(request.resource.data, roomCode)
+        && areImmutableFieldsUnchanged(['roomCode', 'createdAt'])
+        && request.resource.data.updatedAt >= resource.data.updatedAt;
+
+      // Disallow deleting rooms from clients.
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // Default Deny Everything Else
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
