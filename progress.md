@@ -29,3 +29,13 @@
   - **Pixel 6 Hochformat (`412×915`):** Überlappung der mobilen Combat-Sub-Navigation mit der App-Bottom-Bar entdeckt, auf `sticky top-[58px]` über den Combat-Panels korrigiert, neu gebaut und verifiziert – alle 4 Tabs (`Panzerung`, `Waffen/Hitze`, `Crits/Mun`, `Pilot`) ohne Überlappung klickbar, kein horizontaler Überlauf, 0 Konsolenfehler (**PASS**).
 - [x] **GitHub & GitHub Pages Deployment:** Repository `https://github.com/OnkelMakkus/mekcommand` angelegt, `main` gepusht und GitHub Pages (`build_type: workflow`) unter `https://onkelmakkus.github.io/mekcommand/` aktiviert.
 - [x] **Firebase Live-Raum Setup:** Neues Projekt `mekcommand-live` angelegt, Web-App (`MekCommand PWA`) erstellt, sichere `firestore.rules` (nur `/rooms/BT-XXXX`, kein `list`/`delete`, strikte Typ-/Längenprüfung) deployed, `firebase.json`/`.firebaserc` angelegt und alle 6 `VITE_FIREBASE_*` Secrets im GitHub-Actions-Workflow verdrahtet.
+- [x] **Persönlicher 35-Miniaturen-Hangar & CSV-/Text-Import:** Alle 35 Miniaturen aus der persönlichen Sammlung (`src/data/defaultHangar.ts`) gegen den 4.105-Mech-Katalog verifiziert und als Erststart-Standard in IndexedDB hinterlegt; zusätzlich CSV-/Text-Bulk-Import & CSV-Export (`src/engine/hangarImport.ts` + UI-Modal in `HangarView.tsx`) inkl. IS/Clan-Alias-Auflösung gebaut (**20/20 Unit-Tests** & PWA-Build grün).
+
+## Geplante V2-Erweiterungen (Roadmap)
+- [x] **Hangar-Import & 35-Miniaturen-Bestand:** Vorbefüllte persönliche Sammlung (35 Minis) + CSV-/Text-Bulk-Import & Export *(bereits umgesetzt, lokal committbereit)*.
+- [ ] **Jahreszahl-Range & Ära-Filter:** Einstellbare Von–Bis-Jahres-Range (`2439–3151`) in Matchmaker & Browser.
+- [ ] **Firestore-Login & Cloud-Sync:** Synchronisation von Hangar (inkl. 35 Minis), Custom Mechs, Templates und Matches über eigene Geräte (zusätzlich zum Invite-Code).
+- [ ] **Kampfregeln & Modifikatoren:** GATOR To-Hit, Cluster-Hits-Tabelle (Raketen/Cluster-Treffer), Trefferzonen – abgeglichen mit dem Regelwerk-PDF in NotebookLM.
+- [ ] **Piloten-Skillsets (IS vs. Clan):** Standard-Defaults (`4/5` IS, `3/4` Clan) & Skill-Presets inkl. BV2-Anpassung.
+- [ ] **Gefechtsaufstellungs-Templates & Zufalls-Kategorien:** Speicherbare Aufstellungen + kategorisierte Random-Vorschläge aus dem eigenen Miniaturen-Hangar.
+- [ ] **80er-Jahre Retro-Optik:** Grün/Schwarz-Tactical-CRT-Look mit Gitternetzlinien und hoher Lesbarkeit auf Smartphone & Tablet.

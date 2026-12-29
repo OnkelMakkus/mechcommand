@@ -24,10 +24,13 @@ import {
   getCustomMechs,
   getHangar,
   importFullBackupJson,
+  importMiniaturesBatch,
   loadCombatSession,
+  resetToDefaultHangar,
   saveCombatSession,
   saveCustomMech,
-  saveMiniature
+  saveMiniature,
+  seedDefaultHangarIfEmpty
 } from './services/db';
 import {
   createLiveRoom,
@@ -113,7 +116,7 @@ export default function App() {
       try {
         const [idx, loadedHangar, loadedCustom, loadedSession] = await Promise.all([
           loadCatalogIndex().catch(() => [] as MechCatalogSummary[]),
-          getHangar().catch(() => [] as PhysicalMiniature[]),
+          seedDefaultHangarIfEmpty().catch(() => [] as PhysicalMiniature[]),
           getCustomMechs().catch(() => [] as MechRecord[]),
           loadCombatSession().catch(() => [] as CombatMechState[])
         ]);
@@ -314,6 +317,26 @@ export default function App() {
     },
     [showToast]
   );
+
+  const handleImportMiniatures = useCallback(
+    async (minis: PhysicalMiniature[], mode: 'append' | 'replace') => {
+      const refreshed = await importMiniaturesBatch(minis, mode);
+      setHangar(refreshed);
+      const total = minis.reduce((s, m) => s + m.quantity, 0);
+      showToast(
+        mode === 'replace'
+          ? `Hangar ersetzt (${total} Miniaturen geladen)`
+          : `${total} Miniaturen zum Hangar hinzugefügt`
+      );
+    },
+    [showToast]
+  );
+
+  const handleResetDefaultHangar = useCallback(async () => {
+    const refreshed = await resetToDefaultHangar();
+    setHangar(refreshed);
+    showToast(`Deine Sammlung (${refreshed.length} Miniaturen) geladen!`);
+  }, [showToast]);
 
   const handleAddChassisToHangar = useCallback(
     async (chassis: string, exactModel?: string) => {
@@ -829,6 +852,10 @@ export default function App() {
             onSaveMiniature={handleSaveMiniature}
             onDeleteMiniature={handleDeleteMiniature}
             onAddForcePack={handleAddForcePack}
+            onImportMiniatures={(minis, mode) =>
+              void handleImportMiniatures(minis, mode)
+            }
+            onResetDefaultHangar={() => void handleResetDefaultHangar()}
             onGoToMatchmaker={() => setActiveTab('matchmaker')}
           />
         )}

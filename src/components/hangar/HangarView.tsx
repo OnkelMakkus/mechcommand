@@ -1,20 +1,27 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Box,
   Check,
+  Download,
+  FileSpreadsheet,
   Layers,
   Minus,
   PackagePlus,
   Plus,
+  RotateCcw,
   Search,
   Shield,
   Swords,
   Trash2,
+  Upload,
   X
 } from 'lucide-react';
 import type { ForcePackPreset, PhysicalMiniature } from '../../types/hangar';
 import type { MechCatalogSummary, MechRecord } from '../../types/mech';
 import { FORCE_PACK_PRESETS } from '../../data/forcepacks';
+import { DEFAULT_HANGAR_MINIATURES } from '../../data/defaultHangar';
+import { exportHangarCsv, parseHangarImportText } from '../../engine/hangarImport';
 
 export interface HangarViewProps {
   hangar: PhysicalMiniature[];
@@ -23,6 +30,11 @@ export interface HangarViewProps {
   onSaveMiniature: (mini: PhysicalMiniature) => void;
   onDeleteMiniature: (id: string) => void;
   onAddForcePack: (packId: string) => void;
+  onImportMiniatures?: (
+    minis: PhysicalMiniature[],
+    mode: 'append' | 'replace'
+  ) => void;
+  onResetDefaultHangar?: () => void;
   onGoToMatchmaker: () => void;
 }
 
@@ -40,8 +52,52 @@ export const HangarView: React.FC<HangarViewProps> = ({
   onSaveMiniature,
   onDeleteMiniature,
   onAddForcePack,
+  onImportMiniatures,
+  onResetDefaultHangar,
   onGoToMatchmaker
 }) => {
+  // Bulk CSV / Text Import Modal state
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importMode, setImportMode] = useState<'append' | 'replace'>('append');
+  const csvFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const importPreview = useMemo(
+    () => parseHangarImportText(importText, catalog),
+    [importText, catalog]
+  );
+
+  const handleCsvFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setImportText(text);
+    e.target.value = '';
+  };
+
+  const handleConfirmImport = () => {
+    if (!onImportMiniatures || importPreview.items.length === 0) return;
+    onImportMiniatures(
+      importPreview.items.map((item) => item.miniature),
+      importMode
+    );
+    setImportText('');
+    setImportModalOpen(false);
+  };
+
+  const handleExportCsv = () => {
+    const csv = exportHangarCsv(hangar);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'mekcommand-hangar.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   // ForcePack Drawer / Modal state
   const [packModalOpen, setPackModalOpen] = useState(false);
   const [packSearch, setPackSearch] = useState('');
@@ -296,6 +352,29 @@ export const HangarView: React.FC<HangarViewProps> = ({
             <PackagePlus className="w-5 h-5" />
             <span>ForcePack hinzufügen</span>
           </button>
+
+          {onImportMiniatures && (
+            <button
+              type="button"
+              onClick={() => setImportModalOpen(true)}
+              className="min-h-[46px] px-4 py-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/50 text-emerald-300 font-semibold flex items-center gap-2 transition-colors"
+            >
+              <FileSpreadsheet className="w-5 h-5" />
+              <span>Liste / CSV importieren</span>
+            </button>
+          )}
+
+          {hangar.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="min-h-[46px] px-3.5 py-2.5 rounded-lg bg-cockpit-card hover:bg-slate-700 border border-cockpit-border text-slate-200 font-semibold flex items-center gap-2 transition-colors"
+              title="Aktuellen Hangar als CSV exportieren"
+            >
+              <Download className="w-4 h-4" />
+              <span>CSV Export</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -788,6 +867,199 @@ export const HangarView: React.FC<HangarViewProps> = ({
                   </button>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk CSV / Text List Import Modal */}
+      {importModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-cockpit-panel border border-cockpit-border rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="p-4 border-b border-cockpit-border flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
+                <div>
+                  <h3 className="text-lg font-bold text-slate-100">
+                    Miniaturen-Liste / CSV importieren
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    CSV-Tabelle oder einfache Textliste (z. B. „2x Warhammer“, „Mad Cat“, „Atlas (AS7-D)“)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="min-w-[44px] min-h-[44px] rounded-lg bg-cockpit-card hover:bg-slate-700 border border-cockpit-border text-slate-300 flex items-center justify-center"
+                aria-label="Schließen"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-4 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => csvFileInputRef.current?.click()}
+                  className="min-h-[44px] px-3.5 rounded-lg bg-cockpit-card hover:bg-slate-700 border border-cockpit-border text-slate-100 text-sm font-semibold flex items-center gap-2"
+                >
+                  <Upload className="w-4 h-4 text-cyan-400" />
+                  <span>.csv / .txt Datei wählen</span>
+                </button>
+                <input
+                  ref={csvFileInputRef}
+                  type="file"
+                  accept=".csv,.txt,text/csv,text/plain"
+                  className="hidden"
+                  onChange={handleCsvFileUpload}
+                />
+
+                {onResetDefaultHangar && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetDefaultHangar();
+                      setImportModalOpen(false);
+                    }}
+                    className="min-h-[44px] px-3.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-sm font-semibold flex items-center gap-2"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Meine Sammlung ({DEFAULT_HANGAR_MINIATURES.length} Minis) laden</span>
+                  </button>
+                )}
+              </div>
+
+              <textarea
+                value={importText}
+                onChange={(e) => setImportText(e.target.value)}
+                rows={6}
+                placeholder={`CSV oder Textliste hier einfügen, z. B.:\n2x Warhammer\n1x Timber Wolf\nAtlas (AS7-D)\n\nOder deine komplette CSV mit Kopfzeile (Nr,Mech,Alias,...,ForcePack,...)`}
+                className="w-full rounded-xl bg-cockpit-bg border border-cockpit-border px-3.5 py-2.5 text-sm font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+              />
+
+              {/* Mode toggle */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Import-Modus:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setImportMode('append')}
+                  className={`min-h-[40px] px-3 rounded-lg text-xs font-bold border transition ${
+                    importMode === 'append'
+                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                      : 'bg-cockpit-card border-cockpit-border text-slate-400'
+                  }`}
+                >
+                  Zum Hangar hinzufügen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportMode('replace')}
+                  className={`min-h-[40px] px-3 rounded-lg text-xs font-bold border transition ${
+                    importMode === 'replace'
+                      ? 'bg-red-500/20 border-red-400 text-red-300'
+                      : 'bg-cockpit-card border-cockpit-border text-slate-400'
+                  }`}
+                >
+                  Bestehenden Hangar ersetzen
+                </button>
+              </div>
+
+              {/* Live Match Preview */}
+              {importPreview.items.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="px-2 py-1 rounded bg-cockpit-card border border-cockpit-border text-slate-200 font-semibold">
+                      Format: {importPreview.format.toUpperCase()} • {importPreview.totalMinis} Minis
+                    </span>
+                    <span className="px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 font-semibold">
+                      ✓ {importPreview.matchedCount} direkt erkannt
+                    </span>
+                    {importPreview.aliasCount > 0 && (
+                      <span className="px-2 py-1 rounded bg-amber-500/15 text-amber-300 font-semibold">
+                        ↔ {importPreview.aliasCount} per Alias zugeordnet
+                      </span>
+                    )}
+                    {importPreview.unknownCount > 0 && (
+                      <span className="px-2 py-1 rounded bg-red-500/15 text-red-300 font-semibold">
+                        ! {importPreview.unknownCount} unbekannt
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="max-h-52 overflow-y-auto rounded-xl border border-cockpit-border divide-y divide-cockpit-border/60 bg-cockpit-bg/60">
+                    {importPreview.items.map((item, idx) => (
+                      <div
+                        key={`${item.lineNumber}-${idx}`}
+                        className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-mono font-bold text-slate-300">
+                              {item.quantity}×
+                            </span>
+                            <span className="font-bold text-slate-100">
+                              {item.resolvedChassis}
+                            </span>
+                            {item.status === 'alias' && (
+                              <span className="text-amber-300">
+                                (aus „{item.rawName}“)
+                              </span>
+                            )}
+                            {item.exactModel && (
+                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono">
+                                {item.exactModel}
+                              </span>
+                            )}
+                          </div>
+                          {item.packSource && (
+                            <div className="text-[11px] text-slate-400 truncate">
+                              {item.packSource}
+                            </div>
+                          )}
+                        </div>
+                        <div className="shrink-0">
+                          {item.status === 'unknown' ? (
+                            <span className="inline-flex items-center gap-1 text-red-400 font-semibold">
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                              0 Varianten
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-emerald-400 font-mono">
+                              <Check className="w-3.5 h-3.5" />
+                              {item.variantCount} Var.
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-cockpit-border bg-cockpit-bg/80 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="min-h-[44px] px-4 rounded-lg bg-cockpit-card border border-cockpit-border text-slate-200 font-semibold"
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                disabled={importPreview.items.length === 0}
+                onClick={handleConfirmImport}
+                className="min-h-[44px] px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-bold flex items-center gap-2"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>
+                  {importPreview.totalMinis} Miniaturen importieren
+                </span>
+              </button>
             </div>
           </div>
         </div>

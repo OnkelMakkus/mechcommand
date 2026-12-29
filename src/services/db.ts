@@ -4,6 +4,7 @@ import type { MechRecord } from '../types/mech';
 import type { CombatMechState } from '../types/combat';
 import type { FirebaseConfigSettings } from '../types/session';
 import { FORCE_PACK_PRESETS } from '../data/forcepacks';
+import { DEFAULT_HANGAR_MINIATURES } from '../data/defaultHangar';
 
 export interface CombatSessionRow {
   id: string;
@@ -70,6 +71,58 @@ export async function saveMiniature(mini: PhysicalMiniature): Promise<void> {
 
 export async function deleteMiniature(id: string): Promise<void> {
   await db.hangar.delete(id);
+}
+
+const DEFAULT_HANGAR_SEEDED_KEY = 'defaultHangarSeededV1';
+
+/**
+ * Populates the user's default 35-miniature collection once on first launch
+ * when the Hangar is empty. Subsequent deletions are respected.
+ */
+export async function seedDefaultHangarIfEmpty(): Promise<PhysicalMiniature[]> {
+  const existing = await db.hangar.toArray();
+  if (existing.length > 0) {
+    return existing.sort((a, b) => a.chassis.localeCompare(b.chassis));
+  }
+
+  const alreadySeeded = await db.settings.get(DEFAULT_HANGAR_SEEDED_KEY);
+  if (alreadySeeded?.value) {
+    return [];
+  }
+
+  await db.transaction('rw', [db.hangar, db.settings], async () => {
+    await db.hangar.bulkPut(DEFAULT_HANGAR_MINIATURES);
+    await db.settings.put({ key: DEFAULT_HANGAR_SEEDED_KEY, value: true });
+  });
+
+  return getHangar();
+}
+
+export async function importMiniaturesBatch(
+  minis: PhysicalMiniature[],
+  mode: 'append' | 'replace' = 'append'
+): Promise<PhysicalMiniature[]> {
+  await db.transaction('rw', [db.hangar, db.settings], async () => {
+    if (mode === 'replace') {
+      await db.hangar.clear();
+    }
+    const normalized = minis.map((mini) => ({
+      ...mini,
+      id: mini.id || makeId('mini'),
+      chassis: mini.chassis.trim(),
+      quantity: Math.max(1, Math.floor(mini.quantity || 1))
+    }));
+    if (normalized.length > 0) {
+      await db.hangar.bulkPut(normalized);
+    }
+    await db.settings.put({ key: DEFAULT_HANGAR_SEEDED_KEY, value: true });
+  });
+
+  return getHangar();
+}
+
+export async function resetToDefaultHangar(): Promise<PhysicalMiniature[]> {
+  return importMiniaturesBatch(DEFAULT_HANGAR_MINIATURES, 'replace');
 }
 
 export async function addForcePack(packId: string): Promise<PhysicalMiniature[]> {
