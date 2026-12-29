@@ -584,4 +584,210 @@ describe('Matchmaker engine', () => {
     expect(recalc.teamBBv2).toBe(best.teamBBv2);
     expect(recalc.bvDifference).toBe(best.bvDifference);
   });
+
+  it('supports Pre-Picks with Any Variant (Auto) vs Exact Variant in both hangar and catalog modes (disjoint)', () => {
+    // Hangar mode: Warhammer pinned on Team A (Any Variant / Auto) and Marauder pinned on Team B (Exact Variant)
+    const hangarResults = generateBalancedMatchups(
+      SAMPLE_HANGAR,
+      SAMPLE_CATALOG,
+      {
+        targetBv2: 4800,
+        tolerancePercent: 8,
+        teamASize: 4,
+        teamBSize: 4,
+        allowedEras: ['Succession Wars'],
+        allowedTechBases: ['Inner Sphere'],
+        allowPilotSkillAdjustment: false,
+        balanceWeightClasses: true,
+        sourcePool: 'hangar',
+        pins: [
+          {
+            team: 'A',
+            miniatureId: 'm-whm',
+            chassis: 'Warhammer'
+          },
+          {
+            team: 'B',
+            miniatureId: 'm-mad',
+            chassis: 'Marauder',
+            lockedVariantId: 'marauder-mad-3r'
+          }
+        ]
+      },
+      [],
+      2
+    );
+
+    expect(hangarResults.length).toBeGreaterThan(0);
+    for (const r of hangarResults) {
+      const whmA = r.teamA.find((u) => u.miniatureId === 'm-whm');
+      const madB = r.teamB.find((u) => u.miniatureId === 'm-mad');
+      expect(whmA).toBeDefined();
+      expect(['warhammer-whm-6r', 'warhammer-whm-6d']).toContain(whmA?.mechId);
+      expect(madB).toBeDefined();
+      expect(madB?.mechId).toBe('marauder-mad-3r');
+
+      // Disjointness check
+      const counts = new Map<string, number>();
+      for (const u of [...r.teamA, ...r.teamB]) {
+        counts.set(u.miniatureId, (counts.get(u.miniatureId) || 0) + 1);
+      }
+      for (const mini of SAMPLE_HANGAR) {
+        expect(counts.get(mini.id) || 0).toBeLessThanOrEqual(mini.quantity);
+      }
+    }
+
+    // Catalog mode: Any Variant (Auto) pin on Team A + Exact Variant pin on Team B
+    const catalogResults = generateBalancedMatchups(
+      [],
+      SAMPLE_CATALOG,
+      {
+        targetBv2: 2600,
+        tolerancePercent: 10,
+        teamASize: 2,
+        teamBSize: 2,
+        allowedEras: ['Succession Wars', 'Civil War'],
+        allowedTechBases: ['Inner Sphere'],
+        allowPilotSkillAdjustment: false,
+        balanceWeightClasses: false,
+        sourcePool: 'catalog',
+        pins: [
+          {
+            team: 'A',
+            miniatureId: 'catalog-warhammer',
+            chassis: 'Warhammer'
+          },
+          {
+            team: 'B',
+            miniatureId: 'catalog-atlas',
+            chassis: 'Atlas',
+            lockedVariantId: 'atlas-as7-d'
+          }
+        ]
+      },
+      [],
+      2
+    );
+
+    expect(catalogResults.length).toBeGreaterThan(0);
+    for (const r of catalogResults) {
+      expect(r.teamA.some((u) => u.chassis === 'Warhammer')).toBe(true);
+      expect(r.teamB.some((u) => u.mechId === 'atlas-as7-d')).toBe(true);
+      // Disjoint chassis across Team A and Team B in catalog mode
+      const allIds = [...r.teamA, ...r.teamB].map((u) => u.miniatureId);
+      expect(new Set(allIds).size).toBe(allIds.length);
+    }
+  });
+
+  it('optimizes tonnage delta in balanceMode: "tonnage" without BV2 warnings', () => {
+    const results = generateBalancedMatchups(
+      SAMPLE_HANGAR,
+      SAMPLE_CATALOG,
+      {
+        targetBv2: 1000, // deliberately low BV2 target to prove it is ignored
+        tolerancePercent: 2,
+        teamASize: 4,
+        teamBSize: 4,
+        allowedEras: ['Succession Wars'],
+        allowedTechBases: ['Inner Sphere'],
+        allowPilotSkillAdjustment: false,
+        balanceWeightClasses: false,
+        pins: [],
+        balanceMode: 'tonnage',
+        targetTonnage: 240
+      },
+      [],
+      3
+    );
+
+    expect(results.length).toBeGreaterThan(0);
+    const best = results[0];
+    expect(best.balanceMode).toBe('tonnage');
+    expect(best.teamA).toHaveLength(4);
+    expect(best.teamB).toHaveLength(4);
+    expect(Math.abs(best.teamATonnage - best.teamBTonnage)).toBeLessThanOrEqual(20);
+    expect(best.warnings.some((w) => w.includes('BV2'))).toBe(false);
+  });
+
+  it('mirrors identical weight-class multisets in balanceMode: "weight-class"', () => {
+    const results = generateBalancedMatchups(
+      [],
+      SAMPLE_CATALOG,
+      {
+        targetBv2: 5000,
+        tolerancePercent: 5,
+        teamASize: 4,
+        teamBSize: 4,
+        allowedEras: ['Succession Wars'],
+        allowedTechBases: ['Inner Sphere'],
+        allowPilotSkillAdjustment: false,
+        balanceWeightClasses: false,
+        sourcePool: 'catalog',
+        pins: [
+          {
+            team: 'A',
+            miniatureId: 'catalog-atlas',
+            chassis: 'Atlas',
+            lockedVariantId: 'atlas-as7-d'
+          }
+        ],
+        balanceMode: 'weight-class'
+      },
+      [],
+      3
+    );
+
+    expect(results.length).toBeGreaterThan(0);
+    const best = results[0];
+    expect(best.balanceMode).toBe('weight-class');
+    expect(best.teamA.some((u) => u.mechId === 'atlas-as7-d')).toBe(true);
+
+    const classesA = best.teamA.map((u) => u.weightClass).sort();
+    const classesB = best.teamB.map((u) => u.weightClass).sort();
+    expect(classesA).toEqual(classesB);
+  });
+
+  it('generates valid disjoint random matchups in balanceMode: "random" without BV2 failure', () => {
+    const results = generateBalancedMatchups(
+      SAMPLE_HANGAR,
+      SAMPLE_CATALOG,
+      {
+        targetBv2: 500, // deliberately extreme BV2 target
+        tolerancePercent: 1,
+        teamASize: 4,
+        teamBSize: 4,
+        allowedEras: ['Succession Wars'],
+        allowedTechBases: ['Inner Sphere'],
+        allowPilotSkillAdjustment: false,
+        balanceWeightClasses: false,
+        pins: [
+          {
+            team: 'A',
+            miniatureId: 'm-whm',
+            chassis: 'Warhammer'
+          }
+        ],
+        balanceMode: 'random'
+      },
+      [],
+      3
+    );
+
+    expect(results.length).toBe(3);
+    for (const r of results) {
+      expect(r.balanceMode).toBe('random');
+      expect(r.teamA).toHaveLength(4);
+      expect(r.teamB).toHaveLength(4);
+      expect(r.teamA.some((u) => u.miniatureId === 'm-whm')).toBe(true);
+      expect(r.warnings.some((w) => w.includes('BV2'))).toBe(false);
+
+      const counts = new Map<string, number>();
+      for (const u of [...r.teamA, ...r.teamB]) {
+        counts.set(u.miniatureId, (counts.get(u.miniatureId) || 0) + 1);
+      }
+      for (const mini of SAMPLE_HANGAR) {
+        expect(counts.get(mini.id) || 0).toBeLessThanOrEqual(mini.quantity);
+      }
+    }
+  });
 });

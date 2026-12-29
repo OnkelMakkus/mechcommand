@@ -117,7 +117,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
   const [bvMax, setBvMax] = useState<string>('');
   const [yearMin, setYearMin] = useState<string>('');
   const [yearMax, setYearMax] = useState<string>('');
-  const [includeEarlierYears, setIncludeEarlierYears] = useState<boolean>(true);
+  const [includeEarlierYears, setIncludeEarlierYears] = useState<boolean>(false);
   const [onlyMyMiniatures, setOnlyMyMiniatures] = useState(false);
   const [onlyCustomMechs, setOnlyCustomMechs] = useState(false);
   const [sortBy, setSortBy] = useState<SortField>('name');
@@ -452,7 +452,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
     setBvMax('');
     setYearMin('');
     setYearMax('');
-    setIncludeEarlierYears(true);
+    setIncludeEarlierYears(false);
     setOnlyMyMiniatures(false);
     setOnlyCustomMechs(false);
   };
@@ -784,8 +784,11 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                     : 'bg-cockpit-panel border-cockpit-border text-slate-300'
                 }`}
               >
-                {tr('Allow Earlier Chassis:', 'Ältere Chassis zulassen:')}{' '}
-                {includeEarlierYears ? tr('ON', 'EIN') : tr('OFF', 'AUS')}
+                {tr(
+                  'Include earlier chassis (before From Year):',
+                  'Ältere Chassis vor Von-Jahr zulassen:'
+                )}{' '}
+                {includeEarlierYears ? tr('ON', 'EIN') : tr('OFF (Strict)', 'AUS (Strikt)')}
               </button>
             </div>
 

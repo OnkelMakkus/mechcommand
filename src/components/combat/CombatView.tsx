@@ -2,10 +2,12 @@ import { useI18n } from '../../i18n/I18nContext';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   Crosshair,
   Download,
   Eye,
   EyeOff,
+  FastForward,
   Flame,
   Plus,
   Radio,
@@ -31,6 +33,10 @@ import {
   setPilotHits,
   setPilotInfo,
   toggleCritHit,
+  toggleMoved,
+  toggleNoFire,
+  togglePhysical,
+  toggleTurnDone,
   toggleWeaponFired,
   undoCombatStep
 } from '../../engine/combatEngine';
@@ -48,6 +54,7 @@ export interface CombatViewProps {
   onOpenAddMech: () => void;
   onOpenShare: () => void;
   onExportMul: (team?: 'A' | 'B') => void;
+  onCommitEndPhaseAll?: () => void;
   localTeam?: 'A' | 'B' | 'BOTH';
   hideOpponentInternals?: boolean;
   roomCode?: string | null;
@@ -68,13 +75,14 @@ export const CombatView: React.FC<CombatViewProps> = ({
   onOpenAddMech,
   onOpenShare,
   onExportMul,
+  onCommitEndPhaseAll,
   localTeam = 'BOTH',
   hideOpponentInternals = false,
   roomCode = null,
   wakeLockActive = false,
   onToggleWakeLock
 }) => {
-  const { tr, lang } = useI18n();
+  const { tr } = useI18n();
   const [teamFilter, setTeamFilter] = useState<TeamFilter>('ALL');
   const [selectedZone, setSelectedZone] = useState<ArmorZone>('CT');
   const [rearView, setRearView] = useState<boolean>(false);
@@ -82,6 +90,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
   const [mobileTab, setMobileTab] = useState<MobileTab>('armor');
   const [rightTab, setRightTab] = useState<RightColumnTab>('heat');
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [confirmNextTurnAll, setConfirmNextTurnAll] = useState<boolean>(false);
   const [revealInternalsOverride, setRevealInternalsOverride] = useState<boolean>(false);
 
   const filteredMechs = useMemo(() => {
@@ -112,6 +121,22 @@ export const CombatView: React.FC<CombatViewProps> = ({
 
   const teamACount = mechs.filter((m) => m.team === 'A').length;
   const teamBCount = mechs.filter((m) => m.team === 'B').length;
+
+  const { aliveCount, readyCount } = useMemo(() => {
+    let alive = 0;
+    let ready = 0;
+    for (const m of mechs) {
+      const st = deriveCombatStats(m);
+      if (st.isDestroyed) continue;
+      alive += 1;
+      const firedOrHeld =
+        Boolean(m.hasFired) || m.firedWeaponIds.length > 0 || Boolean(m.noFireThisTurn);
+      if (Boolean(m.turnDone) || (Boolean(m.hasMoved) && firedOrHeld)) {
+        ready += 1;
+      }
+    }
+    return { aliveCount: alive, readyCount: ready };
+  }, [mechs]);
 
   const handleJumpToCrit = (location: HitLocation) => {
     setSelectedCritLoc(location);
@@ -176,6 +201,23 @@ export const CombatView: React.FC<CombatViewProps> = ({
   const onPilotInfo = (patch: Partial<PilotState>) =>
     onUpdateMech(setPilotInfo(activeMech, patch));
   const onCommitEnd = () => onUpdateMech(commitEndPhase(activeMech));
+  const onToggleMovedAction = () => onUpdateMech(toggleMoved(activeMech));
+  const onToggleNoFireAction = () => onUpdateMech(toggleNoFire(activeMech));
+  const onTogglePhysicalAction = () => onUpdateMech(togglePhysical(activeMech));
+  const onToggleTurnDoneAction = () => onUpdateMech(toggleTurnDone(activeMech));
+
+  const handleTriggerNextTurnAll = () => {
+    if (onCommitEndPhaseAll) {
+      onCommitEndPhaseAll();
+    } else {
+      for (const m of mechs) {
+        if (!deriveCombatStats(m).isDestroyed) {
+          onUpdateMech(commitEndPhase(m));
+        }
+      }
+    }
+    setConfirmNextTurnAll(false);
+  };
 
   const renderInternalsHiddenCard = () => (
     <div className="rounded-xl border border-cyan-500/40 bg-cockpit-panel p-6 text-center shadow-lg">
@@ -223,6 +265,59 @@ export const CombatView: React.FC<CombatViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {aliveCount > 0 &&
+            (confirmNextTurnAll ? (
+              <div className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/70 bg-emerald-950/80 p-0.5">
+                <button
+                  type="button"
+                  onClick={handleTriggerNextTurnAll}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-emerald-500 px-3 text-xs font-black text-slate-950 transition active:scale-95 hover:bg-emerald-400"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>{tr('Confirm All', 'Alle bestätigen')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmNextTurnAll(false)}
+                  className="min-h-[40px] rounded-md px-2 text-xs font-bold text-slate-300 hover:text-white"
+                >
+                  {tr('Cancel', 'Abbr.')}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (readyCount >= aliveCount && onCommitEndPhaseAll) {
+                    handleTriggerNextTurnAll();
+                  } else {
+                    setConfirmNextTurnAll(true);
+                  }
+                }}
+                title={tr(
+                  'Commit End Phase for all non-destroyed mechs and advance to next turn',
+                  'End Phase für alle aktiven Mechs ausführen und nächste Runde starten'
+                )}
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-xs font-black transition active:scale-95 ${
+                  readyCount >= aliveCount
+                    ? 'border-emerald-400 bg-emerald-500 text-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.3)] hover:bg-emerald-400'
+                    : 'border-emerald-500/50 bg-emerald-950/50 text-emerald-200 hover:border-emerald-400'
+                }`}
+              >
+                <FastForward className="h-4 w-4" />
+                <span>{tr('Next Turn (All)', 'Nächste Runde (Alle)')}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-black ${
+                    readyCount >= aliveCount
+                      ? 'bg-slate-950/20 text-slate-950'
+                      : 'bg-cockpit-bg text-emerald-300'
+                  }`}
+                >
+                  {readyCount}/{aliveCount}
+                </span>
+              </button>
+            ))}
+
           <button
             type="button"
             onClick={onOpenAddMech}
@@ -286,6 +381,21 @@ export const CombatView: React.FC<CombatViewProps> = ({
                 ? 'bg-amber-500'
                 : 'bg-red-500';
 
+          const moved = Boolean(m.hasMoved);
+          const fired = Boolean(m.hasFired) || m.firedWeaponIds.length > 0;
+          const noFire = Boolean(m.noFireThisTurn);
+          const phys = Boolean(m.hasPhysical);
+          const done = Boolean(m.turnDone);
+
+          const modeShort =
+            m.movementMode === 'run'
+              ? tr('RUN', 'RENN')
+              : m.movementMode === 'walk'
+                ? tr('WALK', 'GEH')
+                : m.movementMode === 'jump'
+                  ? tr('JUMP', 'SPR')
+                  : tr('STILL', 'STEH');
+
           return (
             <button
               key={m.instanceId}
@@ -294,12 +404,14 @@ export const CombatView: React.FC<CombatViewProps> = ({
                 onSelectMech(m.instanceId);
                 setConfirmRemoveId(null);
               }}
-              className={`relative flex min-h-[64px] min-w-[168px] max-w-[210px] shrink-0 flex-col justify-between rounded-xl border-2 px-3 py-2 text-left transition active:scale-[0.98] ${
+              className={`relative flex min-h-[82px] min-w-[184px] max-w-[235px] shrink-0 flex-col justify-between rounded-xl border-2 px-3 py-2 text-left transition active:scale-[0.98] ${
                 isActive
                   ? m.team === 'A'
                     ? 'border-cockpit-cyan bg-cockpit-card shadow-[0_0_12px_rgba(56,189,248,0.22)]'
                     : 'border-cockpit-amber bg-cockpit-card shadow-[0_0_12px_rgba(245,158,11,0.22)]'
-                  : 'border-cockpit-border bg-cockpit-panel hover:border-slate-500'
+                  : done || st.isDestroyed
+                    ? 'border-emerald-900/60 bg-cockpit-panel/60 opacity-75 hover:opacity-100 hover:border-slate-500'
+                    : 'border-cockpit-border bg-cockpit-panel hover:border-slate-500'
               }`}
             >
               {/* Team stripe + Name + Alert */}
@@ -339,6 +451,49 @@ export const CombatView: React.FC<CombatViewProps> = ({
                   </span>
                 </div>
               </div>
+
+              {/* Turn Status Micro-Row */}
+              {!st.isDestroyed && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1 font-mono text-[9px] font-extrabold leading-none">
+                  <span
+                    className={`rounded px-1.5 py-0.5 ${
+                      moved
+                        ? 'border border-emerald-500/50 bg-emerald-950/80 text-emerald-300'
+                        : 'border border-cockpit-border bg-cockpit-bg text-slate-500'
+                    }`}
+                  >
+                    {moved ? `MOV: ${modeShort} ✓` : 'MOV ?'}
+                  </span>
+
+                  <span
+                    className={`rounded px-1.5 py-0.5 ${
+                      fired
+                        ? 'border border-amber-500/60 bg-amber-950/80 text-amber-300'
+                        : noFire
+                          ? 'border border-cyan-500/60 bg-cyan-950/80 text-cyan-300'
+                          : 'border border-cockpit-border bg-cockpit-bg text-slate-500'
+                    }`}
+                  >
+                    {fired
+                      ? 'FIRE ✓'
+                      : noFire
+                        ? tr('NO FIRE', 'KEIN FEUER')
+                        : 'FIRE ?'}
+                  </span>
+
+                  {phys && (
+                    <span className="rounded border border-purple-400/60 bg-purple-950/80 px-1.5 py-0.5 text-purple-300">
+                      PHYS ✓
+                    </span>
+                  )}
+
+                  {done && (
+                    <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-slate-950">
+                      {tr('DONE', 'FERTIG')} ✓
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Mini Armor % Bar */}
               <div className="mt-1.5 flex items-center gap-2">
@@ -532,6 +687,10 @@ export const CombatView: React.FC<CombatViewProps> = ({
             onCommitEndPhase={onCommitEnd}
             onUndo={onUndo}
             hideWeaponsAmmo={isOpponentHidden}
+            onToggleMoved={onToggleMovedAction}
+            onToggleNoFire={onToggleNoFireAction}
+            onTogglePhysical={onTogglePhysicalAction}
+            onToggleTurnDone={onToggleTurnDoneAction}
           />
         )}
 
@@ -564,6 +723,10 @@ export const CombatView: React.FC<CombatViewProps> = ({
             onCommitEndPhase={onCommitEnd}
             onUndo={onUndo}
             hideWeaponsAmmo={isOpponentHidden}
+            onToggleMoved={onToggleMovedAction}
+            onToggleNoFire={onToggleNoFireAction}
+            onTogglePhysical={onTogglePhysicalAction}
+            onToggleTurnDone={onToggleTurnDoneAction}
           />
         )}
       </div>

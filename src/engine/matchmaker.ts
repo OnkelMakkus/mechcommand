@@ -7,6 +7,7 @@ import {
   type WeightClass
 } from '../types/mech';
 import type {
+  BalanceMode,
   MatchedUnit,
   MatchmakerConfig,
   MatchupResult,
@@ -14,6 +15,8 @@ import type {
   TacticalCategory
 } from '../types/hangar';
 import { calculateAdjustedBv2, getDefaultPilotSkills } from './bv2';
+
+const ALL_WEIGHT_CLASSES: WeightClass[] = ['Light', 'Medium', 'Heavy', 'Assault'];
 
 const WEIGHT_CLASS_RANK: Record<WeightClass, number> = {
   Light: 1,
@@ -327,6 +330,82 @@ function evaluateCandidate(
   teamB: InternalSlot[],
   config: MatchmakerConfig
 ): number {
+  const balanceMode: BalanceMode = config.balanceMode ?? 'bv2';
+  const category = config.category ?? 'balanced';
+
+  const tonA = teamA.reduce((s, u) => s + u.variant.tonnage, 0);
+  const tonB = teamB.reduce((s, u) => s + u.variant.tonnage, 0);
+  const tonDiff = Math.abs(tonA - tonB);
+
+  if (balanceMode === 'random') {
+    // No BV2 or tonnage pressure; only gentle category affinity if non-balanced
+    if (category === 'balanced') return 0;
+    let catAffinity = 0;
+    for (const slot of teamA) {
+      catAffinity += scoreVariantForCategory(slot.variant, category, 'A');
+    }
+    for (const slot of teamB) {
+      catAffinity += scoreVariantForCategory(slot.variant, category, 'B');
+    }
+    return -catAffinity;
+  }
+
+  if (balanceMode === 'tonnage') {
+    let score = tonDiff * 40;
+    if (config.targetTonnage && config.targetTonnage > 0) {
+      score +=
+        Math.abs(tonA - config.targetTonnage) * 14 +
+        Math.abs(tonB - config.targetTonnage) * 14;
+    }
+    if (category !== 'balanced') {
+      let catAffinity = 0;
+      for (const slot of teamA) {
+        catAffinity += scoreVariantForCategory(slot.variant, category, 'A');
+      }
+      for (const slot of teamB) {
+        catAffinity += scoreVariantForCategory(slot.variant, category, 'B');
+      }
+      score -= catAffinity * 3;
+    }
+    return score;
+  }
+
+  if (balanceMode === 'weight-class') {
+    const countsA: Record<WeightClass, number> = {
+      Light: 0,
+      Medium: 0,
+      Heavy: 0,
+      Assault: 0
+    };
+    const countsB: Record<WeightClass, number> = {
+      Light: 0,
+      Medium: 0,
+      Heavy: 0,
+      Assault: 0
+    };
+    for (const slot of teamA) countsA[slot.variant.weightClass] += 1;
+    for (const slot of teamB) countsB[slot.variant.weightClass] += 1;
+
+    let classMismatch = 0;
+    for (const wc of ALL_WEIGHT_CLASSES) {
+      classMismatch += Math.abs(countsA[wc] - countsB[wc]);
+    }
+
+    let score = classMismatch * 10000 + tonDiff * 25;
+    if (category !== 'balanced') {
+      let catAffinity = 0;
+      for (const slot of teamA) {
+        catAffinity += scoreVariantForCategory(slot.variant, category, 'A');
+      }
+      for (const slot of teamB) {
+        catAffinity += scoreVariantForCategory(slot.variant, category, 'B');
+      }
+      score -= catAffinity * 3;
+    }
+    return score;
+  }
+
+  // Default: 'bv2'
   const bvA = teamA.reduce(
     (s, u) => s + calculateAdjustedBv2(u.variant.bv2, u.gunnery, u.piloting),
     0
@@ -349,8 +428,6 @@ function evaluateCandidate(
     score += (diffPct - config.tolerancePercent) * 150;
   }
 
-  const category = config.category ?? 'balanced';
-
   // Weight class balance penalty (skip strict tonnage symmetry in asymmetric IS-vs-Clan mode)
   if (config.balanceWeightClasses && category !== 'is-vs-clan') {
     const avgRankA =
@@ -361,9 +438,7 @@ function evaluateCandidate(
       teamB.length > 0
         ? teamB.reduce((s, u) => s + WEIGHT_CLASS_RANK[u.variant.weightClass], 0) / teamB.length
         : 0;
-    const tonA = teamA.reduce((s, u) => s + u.variant.tonnage, 0);
-    const tonB = teamB.reduce((s, u) => s + u.variant.tonnage, 0);
-    score += Math.abs(avgRankA - avgRankB) * 200 + Math.abs(tonA - tonB) * 3;
+    score += Math.abs(avgRankA - avgRankB) * 200 + tonDiff * 3;
   }
 
   // Tactical category scoring
@@ -396,6 +471,31 @@ function evaluateCandidate(
   score += nonStandardPilots * 14;
 
   return score;
+}
+
+function pickVariantForMode(
+  variants: MechCatalogSummary[],
+  desiredBv: number,
+  category: TacticalCategory | undefined,
+  team: 'A' | 'B',
+  balanceMode: BalanceMode,
+  rng: () => number
+): MechCatalogSummary {
+  if (variants.length === 1) return variants[0];
+  if (balanceMode === 'random') {
+    return variants[Math.floor(rng() * variants.length)];
+  }
+  if (balanceMode === 'tonnage' || balanceMode === 'weight-class') {
+    // Pick among top category-affinity variants with slight randomness
+    const scored = variants.map((v) => ({
+      v,
+      score: scoreVariantForCategory(v, category, team) + (rng() - 0.5) * 20
+    }));
+    scored.sort((a, b) => b.score - a.score);
+    const poolSize = Math.min(3, scored.length);
+    return scored[Math.floor(rng() * poolSize)].v;
+  }
+  return pickBestVariantForTarget(variants, desiredBv, category, team, rng);
 }
 
 function pickBestVariantForTarget(
@@ -556,6 +656,7 @@ export function generateBalancedMatchups(
   const warnings: string[] = [];
   const category: TacticalCategory = config.category ?? 'balanced';
   const sourcePool = config.sourcePool ?? 'hangar';
+  const balanceMode: BalanceMode = config.balanceMode ?? 'bv2';
 
   const yearOptions: YearFilterOptions = {
     yearMin: config.yearMin,
@@ -637,11 +738,13 @@ export function generateBalancedMatchups(
     const maxSize = pin.team === 'A' ? config.teamASize : config.teamBSize;
     if (targetTeam.length >= maxSize) continue;
 
-    const idx = remainingTokens.findIndex(
-      (t) =>
-        t.mini.id === pin.miniatureId ||
-        normalizeText(t.mini.chassis) === normalizeText(pin.chassis)
-    );
+    // Prefer exact miniatureId match first, then fallback to chassis match (works for both hangar & catalog)
+    let idx = remainingTokens.findIndex((t) => t.mini.id === pin.miniatureId);
+    if (idx === -1) {
+      idx = remainingTokens.findIndex(
+        (t) => normalizeText(t.mini.chassis) === normalizeText(pin.chassis)
+      );
+    }
     if (idx === -1) {
       warnings.push(`Fixierte Miniatur "${pin.chassis}" ist unter den aktuellen Filtern nicht verfügbar.`);
       continue;
@@ -698,17 +801,64 @@ export function generateBalancedMatchups(
     teamB: InternalSlot[];
   }> = [];
 
-  // Mix category hash into seed so different categories produce distinct compositions
-  const catSeedOffset = Array.from(category).reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7);
+  // Mix category & balanceMode hash into seed (32-bit integer) so different modes produce distinct compositions
+  const catSeedOffset = Array.from(`${category}:${balanceMode}`).reduce(
+    (acc, ch) => (Math.imul(acc, 31) + ch.charCodeAt(0)) | 0,
+    7
+  );
 
   for (let iter = 0; iter < iterations; iter += 1) {
-    const rng = createRng(1337 + iter * 7919 + config.targetBv2 * 31 + catSeedOffset);
-
-    const teamA: InternalSlot[] = baseTeamA.map((s) => ({ ...s }));
-    const teamB: InternalSlot[] = baseTeamB.map((s) => ({ ...s }));
+    const rng = createRng(
+      1337 +
+        iter * 7919 +
+        config.targetBv2 * 31 +
+        (config.targetTonnage ?? 0) * 17 +
+        catSeedOffset
+    );
 
     const perUnitTargetA = config.targetBv2 / Math.max(1, config.teamASize);
     const perUnitTargetB = config.targetBv2 / Math.max(1, config.teamBSize);
+
+    const teamA: InternalSlot[] = baseTeamA.map((s) => {
+      if (!s.pinnedVariant && s.token.variants.length > 1) {
+        const chosen = pickVariantForMode(
+          s.token.variants,
+          perUnitTargetA,
+          category,
+          'A',
+          balanceMode,
+          rng
+        );
+        const basePilot = getFactionBaselinePilotSkills(chosen.techBase);
+        return {
+          ...s,
+          variant: chosen,
+          gunnery: s.pinnedPilot ? s.gunnery : basePilot.gunnery,
+          piloting: s.pinnedPilot ? s.piloting : basePilot.piloting
+        };
+      }
+      return { ...s };
+    });
+    const teamB: InternalSlot[] = baseTeamB.map((s) => {
+      if (!s.pinnedVariant && s.token.variants.length > 1) {
+        const chosen = pickVariantForMode(
+          s.token.variants,
+          perUnitTargetB,
+          category,
+          'B',
+          balanceMode,
+          rng
+        );
+        const basePilot = getFactionBaselinePilotSkills(chosen.techBase);
+        return {
+          ...s,
+          variant: chosen,
+          gunnery: s.pinnedPilot ? s.gunnery : basePilot.gunnery,
+          piloting: s.pinnedPilot ? s.piloting : basePilot.piloting
+        };
+      }
+      return { ...s };
+    });
 
     if (category === 'is-vs-clan') {
       // Strictly assign Inner Sphere tokens to Team A and Clan tokens to Team B
@@ -725,7 +875,14 @@ export function generateBalancedMatchups(
         const isVariants = tok.variants.filter((v) => v.techBase === 'Inner Sphere');
         if (isVariants.length === 0) continue;
         usedTokenIds.add(tok.tokenId);
-        const chosen = pickBestVariantForTarget(isVariants, perUnitTargetA, category, 'A', rng);
+        const chosen = pickVariantForMode(
+          isVariants,
+          perUnitTargetA,
+          category,
+          'A',
+          balanceMode,
+          rng
+        );
         const basePilot = getFactionBaselinePilotSkills(chosen.techBase);
         teamA.push({
           token: { ...tok, variants: isVariants },
@@ -751,7 +908,14 @@ export function generateBalancedMatchups(
         const clanVariants = tok.variants.filter((v) => v.techBase === 'Clan');
         if (clanVariants.length === 0) continue;
         usedTokenIds.add(tok.tokenId);
-        const chosen = pickBestVariantForTarget(clanVariants, perUnitTargetB, category, 'B', rng);
+        const chosen = pickVariantForMode(
+          clanVariants,
+          perUnitTargetB,
+          category,
+          'B',
+          balanceMode,
+          rng
+        );
         const basePilot = getFactionBaselinePilotSkills(chosen.techBase);
         teamB.push({
           token: { ...tok, variants: clanVariants },
@@ -766,6 +930,146 @@ export function generateBalancedMatchups(
       if (teamA.length < config.teamASize || teamB.length < config.teamBSize) {
         continue;
       }
+    } else if (balanceMode === 'weight-class') {
+      // Mirror exact Light / Medium / Heavy / Assault counts across Team A and Team B
+      const pool = orderTokensForCategory(remainingTokens, category, rng);
+      const takeByClass = (wc: WeightClass): PhysicalToken | null => {
+        const idx = pool.findIndex((t) => t.variants[0]?.weightClass === wc);
+        if (idx === -1) return null;
+        return pool.splice(idx, 1)[0];
+      };
+      const pushTok = (target: InternalSlot[], teamKey: 'A' | 'B', tok: PhysicalToken) => {
+        const chosen = pickVariantForMode(
+          tok.variants,
+          teamKey === 'A' ? perUnitTargetA : perUnitTargetB,
+          category,
+          teamKey,
+          balanceMode,
+          rng
+        );
+        const basePilot = getFactionBaselinePilotSkills(chosen.techBase);
+        target.push({
+          token: tok,
+          variant: chosen,
+          gunnery: basePilot.gunnery,
+          piloting: basePilot.piloting,
+          pinnedVariant: false,
+          pinnedPilot: false
+        });
+      };
+
+      // 1. Mirror any pre-pinned weight classes onto the opposite team first
+      const pinCountsA: Record<WeightClass, number> = { Light: 0, Medium: 0, Heavy: 0, Assault: 0 };
+      const pinCountsB: Record<WeightClass, number> = { Light: 0, Medium: 0, Heavy: 0, Assault: 0 };
+      for (const s of teamA) pinCountsA[s.variant.weightClass] += 1;
+      for (const s of teamB) pinCountsB[s.variant.weightClass] += 1;
+
+      for (const wc of shuffleArray(ALL_WEIGHT_CLASSES, rng)) {
+        while (pinCountsA[wc] > pinCountsB[wc] && teamB.length < config.teamBSize) {
+          const tok = takeByClass(wc);
+          if (!tok) break;
+          pushTok(teamB, 'B', tok);
+          pinCountsB[wc] += 1;
+        }
+        while (pinCountsB[wc] > pinCountsA[wc] && teamA.length < config.teamASize) {
+          const tok = takeByClass(wc);
+          if (!tok) break;
+          pushTok(teamA, 'A', tok);
+          pinCountsA[wc] += 1;
+        }
+      }
+
+      // 2. Pair remaining open slots with matching weight classes
+      while (teamA.length < config.teamASize && teamB.length < config.teamBSize && pool.length >= 2) {
+        const availableClasses = ALL_WEIGHT_CLASSES.filter(
+          (wc) => pool.filter((t) => t.variants[0]?.weightClass === wc).length >= 2
+        );
+        if (availableClasses.length === 0) break;
+        const chosenWc = availableClasses[Math.floor(rng() * availableClasses.length)];
+        const tokA = takeByClass(chosenWc);
+        const tokB = takeByClass(chosenWc);
+        if (tokA) pushTok(teamA, 'A', tokA);
+        if (tokB) pushTok(teamB, 'B', tokB);
+      }
+
+      // 3. Fill any leftover slots if asymmetric or no exact pairs left
+      while (teamA.length < config.teamASize && pool.length > 0) {
+        pushTok(teamA, 'A', pool.shift()!);
+      }
+      while (teamB.length < config.teamBSize && pool.length > 0) {
+        pushTok(teamB, 'B', pool.shift()!);
+      }
+    } else if (balanceMode === 'tonnage') {
+      // Greedily pick tokens that balance total tonnage (and hit targetTonnage if set)
+      const pool = orderTokensForCategory(remainingTokens, category, rng);
+      const targetTon = config.targetTonnage && config.targetTonnage > 0 ? config.targetTonnage : 0;
+
+      const pickClosestTon = (desiredTon: number): PhysicalToken | null => {
+        if (pool.length === 0) return null;
+        // Look at a random/top window to preserve diversity across iterations
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        const limit = Math.min(pool.length, 24);
+        for (let i = 0; i < limit; i += 1) {
+          const tTon = pool[i].variants[0]?.tonnage ?? 50;
+          const dist = Math.abs(tTon - desiredTon) + rng() * 6;
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = i;
+          }
+        }
+        return pool.splice(bestIdx, 1)[0];
+      };
+
+      const pushTok = (target: InternalSlot[], teamKey: 'A' | 'B', tok: PhysicalToken) => {
+        const chosen = pickVariantForMode(
+          tok.variants,
+          teamKey === 'A' ? perUnitTargetA : perUnitTargetB,
+          category,
+          teamKey,
+          balanceMode,
+          rng
+        );
+        const basePilot = getFactionBaselinePilotSkills(chosen.techBase);
+        target.push({
+          token: tok,
+          variant: chosen,
+          gunnery: basePilot.gunnery,
+          piloting: basePilot.piloting,
+          pinnedVariant: false,
+          pinnedPilot: false
+        });
+      };
+
+      while (
+        (teamA.length < config.teamASize || teamB.length < config.teamBSize) &&
+        pool.length > 0
+      ) {
+        const tonA = teamA.reduce((s, u) => s + u.variant.tonnage, 0);
+        const tonB = teamB.reduce((s, u) => s + u.variant.tonnage, 0);
+        const remA = config.teamASize - teamA.length;
+        const remB = config.teamBSize - teamB.length;
+
+        // Add to whichever team has fewer units or lower tonnage
+        const pickForA = remA > 0 && (remB === 0 || (teamA.length <= teamB.length && (remA >= remB || tonA <= tonB)));
+        if (pickForA) {
+          const desired =
+            targetTon > 0
+              ? (targetTon - tonA) / remA
+              : remB === 0
+              ? (tonB - tonA) / remA
+              : pool[0].variants[0]?.tonnage ?? 55;
+          const tok = targetTon > 0 || remB === 0 ? pickClosestTon(desired) : pool.shift()!;
+          if (tok) pushTok(teamA, 'A', tok);
+        } else if (remB > 0) {
+          const desired =
+            targetTon > 0
+              ? (targetTon - tonB) / remB
+              : (tonA - tonB) / remB;
+          const tok = pickClosestTon(desired);
+          if (tok) pushTok(teamB, 'B', tok);
+        }
+      }
     } else {
       const ordered = orderTokensForCategory(remainingTokens, category, rng);
       // Interleave picks A, B, A, B so high-affinity tokens split evenly across both teams
@@ -775,7 +1079,14 @@ export function generateBalancedMatchups(
       while ((addedA < needA || addedB < needB) && cursor < ordered.length) {
         if (addedA < needA && cursor < ordered.length) {
           const tok = ordered[cursor++];
-          const chosen = pickBestVariantForTarget(tok.variants, perUnitTargetA, category, 'A', rng);
+          const chosen = pickVariantForMode(
+            tok.variants,
+            perUnitTargetA,
+            category,
+            'A',
+            balanceMode,
+            rng
+          );
           const basePilot = getFactionBaselinePilotSkills(chosen.techBase);
           teamA.push({
             token: tok,
@@ -789,7 +1100,14 @@ export function generateBalancedMatchups(
         }
         if (addedB < needB && cursor < ordered.length) {
           const tok = ordered[cursor++];
-          const chosen = pickBestVariantForTarget(tok.variants, perUnitTargetB, category, 'B', rng);
+          const chosen = pickVariantForMode(
+            tok.variants,
+            perUnitTargetB,
+            category,
+            'B',
+            balanceMode,
+            rng
+          );
           const basePilot = getFactionBaselinePilotSkills(chosen.techBase);
           teamB.push({
             token: tok,
@@ -804,71 +1122,73 @@ export function generateBalancedMatchups(
       }
     }
 
-    // Local hill-climbing: try variant swaps and optional pilot skill tweaks
+    // Local hill-climbing: skip for 'random' mode
     let bestScore = evaluateCandidate(teamA, teamB, config);
-    const allSlots = [...teamA, ...teamB];
+    if (balanceMode !== 'random') {
+      const allSlots = [...teamA, ...teamB];
 
-    for (let pass = 0; pass < 3; pass += 1) {
-      let improved = false;
+      for (let pass = 0; pass < 3; pass += 1) {
+        let improved = false;
 
-      // 1. Variant swaps (updating pilot skills to new variant's faction baseline if unpinned & untuned)
-      for (const slot of allSlots) {
-        if (slot.pinnedVariant || slot.token.variants.length <= 1) continue;
-        const originalVariant = slot.variant;
-        const origG = slot.gunnery;
-        const origP = slot.piloting;
-        let bestVar = originalVariant;
-        let bestG = origG;
-        let bestP = origP;
-
-        for (const candidateVar of slot.token.variants) {
-          slot.variant = candidateVar;
-          if (!slot.pinnedPilot) {
-            const base = getFactionBaselinePilotSkills(candidateVar.techBase);
-            slot.gunnery = base.gunnery;
-            slot.piloting = base.piloting;
-          }
-          const sc = evaluateCandidate(teamA, teamB, config);
-          if (sc < bestScore) {
-            bestScore = sc;
-            bestVar = candidateVar;
-            bestG = slot.gunnery;
-            bestP = slot.piloting;
-            improved = true;
-          }
-        }
-        slot.variant = bestVar;
-        slot.gunnery = bestG;
-        slot.piloting = bestP;
-      }
-
-      // 2. Pilot skill fine-tuning around each unit's faction baseline (if enabled)
-      if (config.allowPilotSkillAdjustment) {
+        // 1. Variant swaps (updating pilot skills to new variant's faction baseline if unpinned & untuned)
         for (const slot of allSlots) {
-          if (slot.pinnedPilot) continue;
+          if (slot.pinnedVariant || slot.token.variants.length <= 1) continue;
+          const originalVariant = slot.variant;
           const origG = slot.gunnery;
           const origP = slot.piloting;
+          let bestVar = originalVariant;
           let bestG = origG;
           let bestP = origP;
 
-          const skillCandidates = getPilotSkillCandidatesForTech(slot.variant.techBase);
-          for (const skill of skillCandidates) {
-            slot.gunnery = skill.gunnery;
-            slot.piloting = skill.piloting;
+          for (const candidateVar of slot.token.variants) {
+            slot.variant = candidateVar;
+            if (!slot.pinnedPilot) {
+              const base = getFactionBaselinePilotSkills(candidateVar.techBase);
+              slot.gunnery = base.gunnery;
+              slot.piloting = base.piloting;
+            }
             const sc = evaluateCandidate(teamA, teamB, config);
             if (sc < bestScore) {
               bestScore = sc;
-              bestG = skill.gunnery;
-              bestP = skill.piloting;
+              bestVar = candidateVar;
+              bestG = slot.gunnery;
+              bestP = slot.piloting;
               improved = true;
             }
           }
+          slot.variant = bestVar;
           slot.gunnery = bestG;
           slot.piloting = bestP;
         }
-      }
 
-      if (!improved) break;
+        // 2. Pilot skill fine-tuning around each unit's faction baseline (only relevant in BV2 mode)
+        if (balanceMode === 'bv2' && config.allowPilotSkillAdjustment) {
+          for (const slot of allSlots) {
+            if (slot.pinnedPilot) continue;
+            const origG = slot.gunnery;
+            const origP = slot.piloting;
+            let bestG = origG;
+            let bestP = origP;
+
+            const skillCandidates = getPilotSkillCandidatesForTech(slot.variant.techBase);
+            for (const skill of skillCandidates) {
+              slot.gunnery = skill.gunnery;
+              slot.piloting = skill.piloting;
+              const sc = evaluateCandidate(teamA, teamB, config);
+              if (sc < bestScore) {
+                bestScore = sc;
+                bestG = skill.gunnery;
+                bestP = skill.piloting;
+                improved = true;
+              }
+            }
+            slot.gunnery = bestG;
+            slot.piloting = bestP;
+          }
+        }
+
+        if (!improved) break;
+      }
     }
 
     const sig = buildCompositionSignature(teamA, teamB);
@@ -890,7 +1210,7 @@ export function generateBalancedMatchups(
     const totals = recalculateMatchup(matchedA, matchedB);
 
     const resultWarnings = [...warnings];
-    if (totals.bvDiffPercent > config.tolerancePercent) {
+    if (balanceMode === 'bv2' && totals.bvDiffPercent > config.tolerancePercent) {
       resultWarnings.push(
         `BV2-Differenz (${totals.bvDiffPercent}%) überschreitet ${config.tolerancePercent}% Toleranz.`
       );
@@ -900,7 +1220,8 @@ export function generateBalancedMatchups(
       id: `matchup-${selected.length + 1}`,
       ...totals,
       warnings: resultWarnings,
-      category
+      category,
+      balanceMode
     });
   }
 

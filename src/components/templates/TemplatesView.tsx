@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { ForceTemplate, TemplateUnitEntry } from '../../types/templates';
 import type {
+  BalanceMode,
   MatchedUnit,
   MatchupResult,
   PhysicalMiniature,
@@ -59,6 +60,29 @@ const ALL_ERAS: EraTag[] = [
   'Dark Age',
   'ilClan'
 ];
+
+const QUICK_BALANCE_MODES: Array<{ id: BalanceMode; en: string; de: string }> = [
+  { id: 'bv2', en: 'BV2', de: 'BV2' },
+  { id: 'tonnage', en: 'Tonnage', de: 'Tonnage' },
+  { id: 'weight-class', en: 'Weight-Class', de: 'Klassen-Spiegel' },
+  { id: 'random', en: 'Random', de: 'Zufall' }
+];
+
+const QUICK_ERA_PRESETS: Array<{
+  id: string;
+  en: string;
+  de: string;
+  min: number;
+  max: number;
+}> = [
+  { id: '3025', en: '3025', de: '3025', min: 2781, max: 3049 },
+  { id: '3052', en: '3052', de: '3052', min: 3025, max: 3052 },
+  { id: '3067', en: '3067', de: '3067', min: 3050, max: 3067 },
+  { id: 'all', en: 'All', de: 'Alle', min: 2439, max: 3155 }
+];
+
+const YEAR_FLOOR = 2439;
+const YEAR_CEILING = 3155;
 
 const CATEGORY_META: Array<{ id: TacticalCategory; en: string; de: string }> = [
   { id: 'balanced', en: 'Balanced', de: 'Ausgewogen' },
@@ -111,8 +135,13 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
   // Quick Random Suggestion Bar State
   const [quickCategory, setQuickCategory] =
     useState<TacticalCategory>('balanced');
+  const [quickBalanceMode, setQuickBalanceMode] = useState<BalanceMode>('bv2');
   const [quickTargetBv, setQuickTargetBv] = useState<number>(5000);
+  const [quickTargetTonnage, setQuickTargetTonnage] = useState<number>(0);
+  const [quickYearMin, setQuickYearMin] = useState<number>(2781);
   const [quickYearMax, setQuickYearMax] = useState<number>(3067);
+  const [quickIncludeEarlierYears, setQuickIncludeEarlierYears] =
+    useState<boolean>(false);
   const [quickSuggestion, setQuickSuggestion] = useState<MatchupResult | null>(
     null
   );
@@ -203,6 +232,22 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
     [forceTemplates, selectedForceBId]
   );
 
+  const handleQuickYearMinChange = (val: number) => {
+    const clamped = Math.max(YEAR_FLOOR, Math.min(YEAR_CEILING, val || YEAR_FLOOR));
+    setQuickYearMin(clamped);
+    if (clamped > quickYearMax) {
+      setQuickYearMax(clamped);
+    }
+  };
+
+  const handleQuickYearMaxChange = (val: number) => {
+    const clamped = Math.max(YEAR_FLOOR, Math.min(YEAR_CEILING, val || YEAR_CEILING));
+    setQuickYearMax(clamped);
+    if (clamped < quickYearMin) {
+      setQuickYearMin(clamped);
+    }
+  };
+
   // Generate Quick Categorized Random Suggestion from Hangar (fallback to catalog if hangar too small)
   const handleRollQuickSuggestion = () => {
     setQuickError(null);
@@ -229,14 +274,16 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
         teamBSize: sizeB,
         allowedEras: ALL_ERAS,
         allowedTechBases: ['Inner Sphere', 'Clan', 'Mixed'],
-        allowPilotSkillAdjustment: true,
-        balanceWeightClasses: !isVsClan,
+        allowPilotSkillAdjustment: quickBalanceMode === 'bv2',
+        balanceWeightClasses: quickBalanceMode === 'bv2' && !isVsClan,
         pins: [],
-        yearMin: 2439,
+        yearMin: quickYearMin,
         yearMax: isVsClan ? Math.max(3050, quickYearMax) : quickYearMax,
-        includeEarlierYears: true,
+        includeEarlierYears: quickIncludeEarlierYears,
         category: quickCategory,
-        sourcePool: usePool
+        sourcePool: usePool,
+        balanceMode: quickBalanceMode,
+        targetTonnage: quickBalanceMode === 'tonnage' ? quickTargetTonnage : undefined
       },
       customMechs,
       3
@@ -245,8 +292,8 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
     if (!results || results.length === 0) {
       setQuickError(
         tr(
-          'Could not build a matchup for this category & year limit from your hangar. Open the Matchmaker for advanced filters.',
-          'Für diese Kategorie & Jahresgrenze konnte aus deinem Hangar kein Matchup gebaut werden. Öffne den Matchmaker für erweiterte Filter.'
+          'Could not build a matchup for this category & year range from your hangar. Adjust From/To years or open the Matchmaker for advanced filters.',
+          'Für diese Kategorie & dieses Jahresfenster konnte aus deinem Hangar kein Matchup gebaut werden. Passe Von/Bis-Jahr an oder öffne den Matchmaker.'
         )
       );
       setQuickSuggestion(null);
@@ -276,11 +323,15 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
       kind: 'matchup',
       category: cat,
       notes: tr(
-        `Random suggestion (Year ≤ ${
-          cat === 'is-vs-clan' ? Math.max(3050, quickYearMax) : quickYearMax
+        `Random suggestion (${
+          quickIncludeEarlierYears
+            ? `≤ ${cat === 'is-vs-clan' ? Math.max(3050, quickYearMax) : quickYearMax}`
+            : `${quickYearMin}–${cat === 'is-vs-clan' ? Math.max(3050, quickYearMax) : quickYearMax}`
         })`,
-        `Zufallsvorschlag (Jahr ≤ ${
-          cat === 'is-vs-clan' ? Math.max(3050, quickYearMax) : quickYearMax
+        `Zufallsvorschlag (${
+          quickIncludeEarlierYears
+            ? `≤ ${cat === 'is-vs-clan' ? Math.max(3050, quickYearMax) : quickYearMax}`
+            : `${quickYearMin}–${cat === 'is-vs-clan' ? Math.max(3050, quickYearMax) : quickYearMax}`
         })`
       ),
       teamAName: cat === 'is-vs-clan' ? tr('Inner Sphere Lance', 'Inner Sphere Lanze') : 'Team Alpha',
@@ -483,42 +534,137 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
           ))}
         </div>
 
-        {/* Target BV2 + Max Year + Roll Button */}
+        {/* Balance Mode + Target + Year Range + Roll Button */}
         <div className="flex flex-wrap items-stretch lg:items-center gap-2.5">
-          <div className="flex flex-wrap items-center gap-1.5 bg-cockpit-bg border border-cockpit-border rounded-lg px-2.5 py-1.5">
-            <span className="text-xs font-bold text-slate-400">{tr('Target BV2:', 'Ziel-BV2:')}</span>
-            {[3000, 4000, 5000, 6000, 7500].map((bv) => (
+          {/* Balance Mode Selector */}
+          <div className="flex flex-wrap items-center gap-1 bg-cockpit-bg border border-cockpit-border rounded-lg px-2 py-1">
+            <span className="text-xs font-bold text-slate-400 px-1">
+              {tr('Mode:', 'Modus:')}
+            </span>
+            {QUICK_BALANCE_MODES.map((bm) => (
               <button
-                key={bv}
+                key={bm.id}
                 type="button"
-                onClick={() => setQuickTargetBv(bv)}
-                className={`min-h-[38px] px-2 rounded text-xs font-bold transition-colors ${
-                  quickTargetBv === bv
-                    ? 'bg-amber-500 text-slate-950'
+                onClick={() => setQuickBalanceMode(bm.id)}
+                className={`min-h-[38px] px-2.5 rounded text-xs font-bold transition-colors ${
+                  quickBalanceMode === bm.id
+                    ? 'bg-emerald-500 text-slate-950'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                {bv}
+                {tr(bm.en, bm.de)}
               </button>
             ))}
           </div>
 
+          {quickBalanceMode === 'bv2' && (
+            <div className="flex flex-wrap items-center gap-1.5 bg-cockpit-bg border border-cockpit-border rounded-lg px-2.5 py-1.5">
+              <span className="text-xs font-bold text-slate-400">
+                {tr('Target BV2:', 'Ziel-BV2:')}
+              </span>
+              {[3000, 4000, 5000, 6000, 7500].map((bv) => (
+                <button
+                  key={bv}
+                  type="button"
+                  onClick={() => setQuickTargetBv(bv)}
+                  className={`min-h-[38px] px-2 rounded text-xs font-bold transition-colors ${
+                    quickTargetBv === bv
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {bv}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {quickBalanceMode === 'tonnage' && (
+            <div className="flex flex-wrap items-center gap-1.5 bg-cockpit-bg border border-cockpit-border rounded-lg px-2.5 py-1.5">
+              <span className="text-xs font-bold text-slate-400">
+                {tr('Target Tonnage:', 'Ziel-Tonnage:')}
+              </span>
+              {[0, 150, 200, 250, 300, 350].map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setQuickTargetTonnage(t)}
+                  className={`min-h-[38px] px-2 rounded text-xs font-bold transition-colors ${
+                    quickTargetTonnage === t
+                      ? 'bg-amber-500 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {t === 0 ? tr('Auto', 'Auto') : `${t}t`}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Compact From -> To Year Range + Quick Era Presets */}
           <div className="flex flex-wrap items-center gap-1.5 bg-cockpit-bg border border-cockpit-border rounded-lg px-2.5 py-1.5">
-            <span className="text-xs font-bold text-slate-400">{tr('Max Year:', 'Bis Jahr:')}</span>
-            {[3025, 3052, 3067, 3151].map((yr) => (
-              <button
-                key={yr}
-                type="button"
-                onClick={() => setQuickYearMax(yr)}
-                className={`min-h-[38px] px-2 rounded text-xs font-bold transition-colors ${
-                  quickYearMax === yr
-                    ? 'bg-cyan-400 text-slate-950'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                {yr}
-              </button>
-            ))}
+            <span className="text-xs font-bold text-slate-400">
+              {tr('Years:', 'Jahre:')}
+            </span>
+            <input
+              type="number"
+              min={YEAR_FLOOR}
+              max={YEAR_CEILING}
+              value={quickYearMin}
+              onChange={(e) => handleQuickYearMinChange(Number(e.target.value))}
+              aria-label={tr('From Year', 'Von Jahr')}
+              className="w-20 min-h-[38px] px-2 rounded bg-cockpit-panel border border-cockpit-border text-center text-xs font-bold text-slate-100"
+            />
+            <span className="text-slate-400 font-bold text-xs">→</span>
+            <input
+              type="number"
+              min={YEAR_FLOOR}
+              max={YEAR_CEILING}
+              value={quickYearMax}
+              onChange={(e) => handleQuickYearMaxChange(Number(e.target.value))}
+              aria-label={tr('To Year', 'Bis Jahr')}
+              className="w-20 min-h-[38px] px-2 rounded bg-cockpit-panel border border-cockpit-border text-center text-xs font-bold text-amber-300"
+            />
+            <div className="flex items-center gap-1 pl-1">
+              {QUICK_ERA_PRESETS.map((preset) => {
+                const active =
+                  quickYearMin === preset.min && quickYearMax === preset.max;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setQuickYearMin(preset.min);
+                      setQuickYearMax(preset.max);
+                    }}
+                    className={`min-h-[38px] px-2 rounded text-xs font-bold transition-colors ${
+                      active
+                        ? 'bg-cyan-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {tr(preset.en, preset.de)}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setQuickIncludeEarlierYears((v) => !v)}
+              title={tr(
+                'Include earlier chassis (before From Year)',
+                'Ältere Chassis vor Von-Jahr zulassen'
+              )}
+              className={`min-h-[38px] px-2 rounded border text-[11px] font-bold transition-colors ${
+                quickIncludeEarlierYears
+                  ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                  : 'bg-cockpit-panel border-cockpit-border text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {quickIncludeEarlierYears
+                ? tr('Incl. Earlier: ON', 'Ältere: EIN')
+                : tr('Strict Range', 'Strikt')}
+            </button>
           </div>
 
           <button
@@ -541,13 +687,24 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
         {quickSuggestion && (
           <div className="rounded-xl bg-cockpit-bg border border-amber-500/40 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-extrabold uppercase px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200">
                   {getCategoryLabel(quickSuggestion.category ?? quickCategory)}
                 </span>
+                <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 text-emerald-200">
+                  {tr(
+                    QUICK_BALANCE_MODES.find(
+                      (m) => m.id === (quickSuggestion.balanceMode ?? quickBalanceMode)
+                    )?.en ?? 'BV2',
+                    QUICK_BALANCE_MODES.find(
+                      (m) => m.id === (quickSuggestion.balanceMode ?? quickBalanceMode)
+                    )?.de ?? 'BV2'
+                  )}
+                </span>
                 <span className="text-xs text-slate-300 font-semibold">
                   Δ {quickSuggestion.bvDifference} BV2 (±
-                  {quickSuggestion.bvDiffPercent.toFixed(1)}%)
+                  {quickSuggestion.bvDiffPercent.toFixed(1)}%) •{' '}
+                  {quickSuggestion.teamATonnage}t vs {quickSuggestion.teamBTonnage}t
                 </span>
               </div>
 

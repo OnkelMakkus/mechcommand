@@ -345,8 +345,152 @@ export function getEndoFerroSlotCounts(
 ): { endoSlots: number; ferroSlots: number } {
   const isClan = techBase === 'Clan';
   const endoSlots = structureType === 'Endo Steel' ? (isClan ? 7 : 14) : 0;
-  const ferroSlots = armorType === 'Ferro-Fibrous' ? (isClan ? 7 : 14) : 0;
+  let ferroSlots = 0;
+  if (armorType === 'Ferro-Fibrous') {
+    ferroSlots = isClan ? 7 : 14;
+  } else if (armorType === 'Light Ferro-Fibrous') {
+    ferroSlots = 7;
+  } else if (armorType === 'Heavy Ferro-Fibrous') {
+    ferroSlots = 21;
+  } else if (armorType === 'Stealth') {
+    ferroSlots = 12;
+  } else if (armorType === 'Reactive') {
+    ferroSlots = isClan ? 7 : 14;
+  } else if (armorType === 'Reflective') {
+    ferroSlots = isClan ? 5 : 10;
+  }
   return { endoSlots, ferroSlots };
+}
+
+export function getEngineCritSlots(
+  engineType: EngineType,
+  techBase: TechBase
+): { ctSlots: number; sideTorsoSlots: number } {
+  const isClan = techBase === 'Clan';
+  if (engineType === 'Compact') {
+    return { ctSlots: 3, sideTorsoSlots: 0 };
+  }
+  if (engineType === 'XL') {
+    return { ctSlots: 6, sideTorsoSlots: isClan ? 2 : 3 };
+  }
+  if (engineType === 'Light') {
+    return { ctSlots: 6, sideTorsoSlots: 2 };
+  }
+  if (engineType === 'XXL') {
+    return { ctSlots: 6, sideTorsoSlots: isClan ? 4 : 6 };
+  }
+  return { ctSlots: 6, sideTorsoSlots: 0 };
+}
+
+export function getAmmoBinWeight(bin: AmmoBin): number {
+  const name = (bin.ammoType || '').toLowerCase();
+  if (/\bhalf\b/.test(name)) {
+    return 0.5;
+  }
+  return 1.0;
+}
+
+function normalizeAmmoKey(raw: string): string {
+  let s = raw
+    .toLowerCase()
+    .replace(/\((clan|is|inner sphere|half|full)\)/g, ' ')
+    .replace(/[-/_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Strip leading tech prefixes like "is ", "clan ", "cl " or concatenated MegaMek prefixes like "clams", "clrotaryac2", "isrotaryac5", "clapgaussrifle"
+  s = s.replace(/^(inner sphere|clan|is|cl)\s+/i, '');
+  s = s.replace(/^(is|cl)(?=(rotary|ultra|lb|lrm|srm|mrm|atm|mml|ams|ap|gauss|plasma|narc|streak|mg|machine|ac|hag))/i, '');
+
+  // Expand concatenated MegaMek tokens
+  s = s
+    .replace(/\bapgaussrifle\b/g, 'ap gauss')
+    .replace(/\bap\s*gauss\s*rifle\b/g, 'ap gauss')
+    .replace(/\banti\s*personnel\s*gauss(\s*rifle)?\b/g, 'ap gauss')
+    .replace(/\bhyper\s*assault\s*gauss(\s*rifle)?\s*(\d+)\b/g, 'hag $2')
+    .replace(/\bhag\s*(\d+)\b/g, 'hag $1')
+    .replace(/\bheavy\s*gauss(\s*rifle)?\b/g, 'heavy gauss')
+    .replace(/\blight\s*gauss(\s*rifle)?\b/g, 'light gauss')
+    .replace(/\bsilver\s*bullet\s*gauss(\s*rifle)?\b/g, 'silver bullet gauss')
+    .replace(/\bgauss\s*rifle\b/g, 'gauss')
+    .replace(/\brotaryac\s*(\d+)\b/g, 'rotary ac $1')
+    .replace(/\brac\s*(\d+)\b/g, 'rotary ac $1')
+    .replace(/\bultraac\s*(\d+)\b/g, 'ultra ac $1')
+    .replace(/\buac\s*(\d+)\b/g, 'ultra ac $1')
+    .replace(/\blbxac\s*(\d+)\b/g, 'lb $1 x')
+    .replace(/\blb\s*x\s*ac\s*(\d+)\b/g, 'lb $1 x')
+    .replace(/\blb\s*(\d+)\s*x(\s*ac)?\b/g, 'lb $1 x')
+    .replace(/\blight\s*auto\s*cannon\s*(\d+)\b/g, 'light ac $1')
+    .replace(/\blight\s*ac\s*(\d+)\b/g, 'light ac $1')
+    .replace(/\blac\s*(\d+)\b/g, 'light ac $1')
+    .replace(/\bauto\s*cannon\s*(\d+)\b/g, 'ac $1')
+    .replace(/\bautocannon\s*(\d+)\b/g, 'ac $1')
+    .replace(/\blight\s*machine\s*gun\b/g, 'light mg')
+    .replace(/\bheavy\s*machine\s*gun\b/g, 'heavy mg')
+    .replace(/\bmachine\s*gun\b/g, 'mg')
+    .replace(/\banti\s*missile\s*system\b/g, 'ams')
+    .replace(/\bimproved\s*narc(\s*missile\s*beacon)?\b/g, 'inarc')
+    .replace(/\bnarc(\s*missile\s*beacon)?\b/g, 'narc')
+    .replace(/\bplasmacannon\b/g, 'plasma cannon')
+    .replace(/\bplasmarifle\b/g, 'plasma rifle')
+    .replace(/\bextended\s*lrm\s*(\d+)\b/g, 'extended lrm $1')
+    .replace(/\bstreak\s*lrm\s*(\d+)\b/g, 'streak lrm $1')
+    .replace(/\bstreak\s*srm\s*(\d+)\b/g, 'streak srm $1')
+    .replace(/\blrm\s*(\d+)\b/g, 'lrm $1')
+    .replace(/\bsrm\s*(\d+)\b/g, 'srm $1')
+    .replace(/\bmrm\s*(\d+)\b/g, 'mrm $1')
+    .replace(/\batm\s*(\d+)\b/g, 'atm $1')
+    .replace(/\bmml\s*(\d+)\b/g, 'mml $1');
+
+  // Remove trailing/inline noise words
+  s = s
+    .replace(/\b(ammo|ammunition|cluster|slug|full|half|narc capable|artemis iv capable|artemis v capable|artemis|capable)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return s;
+}
+
+export function doesAmmoBinMatchWeapon(
+  weapon: MechWeaponMount,
+  def: WeaponDef,
+  bin: AmmoBin
+): boolean {
+  const binNorm = normalizeAmmoKey(bin.ammoType);
+  if (!binNorm) return false;
+
+  const candidateKeys = new Set<string>();
+  candidateKeys.add(normalizeAmmoKey(def.name));
+  candidateKeys.add(normalizeAmmoKey(weapon.name));
+  if (weapon.ammoType) {
+    candidateKeys.add(normalizeAmmoKey(weapon.ammoType));
+  }
+
+  for (const key of candidateKeys) {
+    if (!key) continue;
+    if (binNorm === key) return true;
+    // Match when bin carries ammo-variant suffix like "atm 9 er", "atm 9 he", "mml 9 lrm", "mml 9 srm"
+    if (binNorm.startsWith(`${key} `) || binNorm.endsWith(` ${key}`) || binNorm.includes(` ${key} `)) {
+      // Guard against "gauss" matching "heavy gauss" / "light gauss" / "ap gauss" / "hag"
+      if (key === 'gauss' && /\b(heavy|light|ap|silver bullet|hag)\s+gauss\b/.test(binNorm)) {
+        continue;
+      }
+      // Guard against "mg" matching "light mg" / "heavy mg"
+      if (key === 'mg' && /\b(light|heavy)\s+mg\b/.test(binNorm)) {
+        continue;
+      }
+      // Guard against "ac 10" matching "ultra ac 10" / "light ac 5" / "rotary ac 5"
+      if (/^ac \d+$/.test(key) && /\b(ultra|light|rotary|lb)\s+/.test(binNorm)) {
+        continue;
+      }
+      // Guard against "srm 6" matching "streak srm 6"
+      if (/^(srm|lrm) \d+$/.test(key) && /\b(streak|extended|mml)\b/.test(binNorm)) {
+        continue;
+      }
+      return true;
+    }
+  }
+  return false;
 }
 
 export function lookupWeaponDef(mount: MechWeaponMount, techBase: TechBase): WeaponDef | undefined {
@@ -453,7 +597,10 @@ export function calculateTonnageBreakdown(draft: MechRecord): TonnageBreakdown {
     weapons += def ? def.tonnage : 1.0;
   }
 
-  const ammo = draft.ammoBins.length * 1.0;
+  const ammo =
+    Math.round(
+      draft.ammoBins.reduce((sum, bin) => sum + getAmmoBinWeight(bin), 0) * 100
+    ) / 100;
   const caseStats = getCaseWeightAndSlots(draft.hasCase, draft.techBase);
 
   const total =
@@ -657,11 +804,14 @@ export function buildAndValidateMech(
   criticals.HD[4] = { slotIndex: 4, name: 'Sensors', kind: 'system', crittable: true };
   criticals.HD[5] = { slotIndex: 5, name: 'Life Support', kind: 'system', crittable: true };
 
-  // Fixed Center Torso (CT): 0..2 Engine, 3..6 Gyro, 7..9 Engine, 10..11 Free
-  for (const idx of [0, 1, 2, 7, 8, 9]) {
+  // Fixed Center Torso (CT): Standard/XL/Light/XXL use 6 CT slots (0..2, 7..9); Compact uses 3 CT slots (0..2)
+  const engineCritSlots = getEngineCritSlots(input.engineType, input.techBase);
+  const ctEngineIndices =
+    engineCritSlots.ctSlots === 3 ? [0, 1, 2] : [0, 1, 2, 7, 8, 9];
+  for (const idx of ctEngineIndices) {
     criticals.CT[idx] = {
       slotIndex: idx,
-      name: 'Fusion Engine',
+      name: input.engineType === 'Compact' ? 'Compact Fusion Engine' : 'Fusion Engine',
       kind: 'system',
       crittable: true,
       groupId: 'engine-ct'
@@ -677,23 +827,10 @@ export function buildAndValidateMech(
     };
   }
 
-  // Fixed Side Torsos (LT/RT) for XL / Light engines
-  if (input.engineType === 'XL') {
-    const sideEngineSlots = input.techBase === 'Clan' ? 2 : 3;
+  // Fixed Side Torsos (LT/RT) for XL / Light / XXL engines
+  if (engineCritSlots.sideTorsoSlots > 0) {
     for (const loc of ['LT', 'RT'] as const) {
-      for (let i = 0; i < sideEngineSlots; i++) {
-        criticals[loc][i] = {
-          slotIndex: i,
-          name: 'Fusion Engine',
-          kind: 'system',
-          crittable: true,
-          groupId: `engine-${loc.toLowerCase()}`
-        };
-      }
-    }
-  } else if (input.engineType === 'Light') {
-    for (const loc of ['LT', 'RT'] as const) {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < engineCritSlots.sideTorsoSlots; i++) {
         criticals[loc][i] = {
           slotIndex: i,
           name: 'Fusion Engine',
@@ -975,7 +1112,32 @@ export function buildAndValidateMech(
     );
   }
 
-  // 6. Place Endo Steel & Ferro-Fibrous roll-again slots across remaining free locations
+  // Extract non-weapon special equipment from input.criticals (e.g. Void Sig, ECM, BAP, MASC, Targeting Computer, C3)
+  // so cloned catalog mechs retain their canonical special equipment slots.
+  const preservedEquipmentByLoc: Record<HitLocation, CritSlotEntry[]> = {
+    HD: [],
+    CT: [],
+    LT: [],
+    RT: [],
+    LA: [],
+    RA: [],
+    LL: [],
+    RL: []
+  };
+  for (const loc of ALL_HIT_LOCATIONS) {
+    const srcSlots = input.criticals?.[loc] ?? [];
+    for (const slot of srcSlots) {
+      if (
+        slot.kind === 'equipment' &&
+        !slot.weaponMountId &&
+        !/^(is|clan)?\s*case(\s*ii)?$/i.test(slot.name.trim())
+      ) {
+        preservedEquipmentByLoc[loc].push({ ...slot });
+      }
+    }
+  }
+
+  // 6. Place Endo Steel & Ferro-Fibrous / Light Ferro / Heavy Ferro / Stealth armor slots
   const { endoSlots, ferroSlots } = getEndoFerroSlotCounts(
     input.structureType,
     input.armorType,
@@ -987,9 +1149,13 @@ export function buildAndValidateMech(
   const distributeStructureArmorSlots = (count: number, label: string): number => {
     let placed = 0;
     while (placed < count) {
-      const candidate = [...rollOrder].sort(
-        (a, b) => getFreeSlotIndices(b).length - getFreeSlotIndices(a).length
-      )[0];
+      // Prefer locations that have surplus free slots beyond preserved equipment first
+      const candidate = [...rollOrder].sort((a, b) => {
+        const surplusA = getFreeSlotIndices(a).length - preservedEquipmentByLoc[a].length;
+        const surplusB = getFreeSlotIndices(b).length - preservedEquipmentByLoc[b].length;
+        if (surplusA !== surplusB) return surplusB - surplusA;
+        return getFreeSlotIndices(b).length - getFreeSlotIndices(a).length;
+      })[0];
       if (!candidate || getFreeSlotIndices(candidate).length === 0) {
         break;
       }
@@ -1016,15 +1182,44 @@ export function buildAndValidateMech(
     }
   }
 
-  if (ferroSlots > 0) {
-    const placedFerro = distributeStructureArmorSlots(ferroSlots, 'Ferro-Fibrous');
+  if (input.armorType === 'Stealth') {
+    const stealthLocs: HitLocation[] = ['LA', 'RA', 'LT', 'RT', 'LL', 'RL'];
+    for (const loc of stealthLocs) {
+      const res = allocateInLocation(loc, 2, (slotIndex) => ({
+        slotIndex,
+        name: 'Stealth Armor',
+        kind: 'structure_armor',
+        crittable: false
+      }));
+      if (!res) {
+        errors.push(
+          tr(
+            `Stealth Armor requires 2 free critical slots in ${getLocationLabel(loc, lang)}.`,
+            `Stealth-Panzerung benötigt 2 freie kritische Slots in ${LOCATION_LABELS_DE[loc]}.`
+          )
+        );
+      }
+    }
+  } else if (ferroSlots > 0) {
+    const armorSlotLabel = input.armorType;
+    const placedFerro = distributeStructureArmorSlots(ferroSlots, armorSlotLabel);
     if (placedFerro < ferroSlots) {
       errors.push(
         tr(
-          `Ferro-Fibrous requires ${ferroSlots} free critical slots (only ${placedFerro} available).`,
-          `Ferro-Faser benötigt ${ferroSlots} freie kritische Slots (nur ${placedFerro} verfügbar).`
+          `${armorSlotLabel} requires ${ferroSlots} free critical slots (only ${placedFerro} available).`,
+          `${armorSlotLabel} benötigt ${ferroSlots} freie kritische Slots (nur ${placedFerro} verfügbar).`
         )
       );
+    }
+  }
+
+  // 7. Re-place preserved non-weapon special equipment in their canonical locations where slots allow
+  for (const loc of ALL_HIT_LOCATIONS) {
+    for (const eqSlot of preservedEquipmentByLoc[loc]) {
+      allocateInLocation(loc, 1, (slotIndex) => ({
+        ...eqSlot,
+        slotIndex
+      }));
     }
   }
 
@@ -1102,14 +1297,9 @@ export function buildAndValidateMech(
       def.category !== 'Energy' &&
       def.category !== 'Physical'
     ) {
-      const baseKey = def.name
-        .replace(/^(IS|Clan)\s+/i, '')
-        .replace(/-/g, ' ')
-        .toLowerCase();
-      const hasMatchingAmmo = normalizedAmmoBins.some((b) => {
-        const bClean = b.ammoType.replace(/-/g, ' ').toLowerCase();
-        return bClean.includes(baseKey) || (w.ammoType && bClean.includes(w.ammoType.toLowerCase()));
-      });
+      const hasMatchingAmmo = normalizedAmmoBins.some((b) =>
+        doesAmmoBinMatchWeapon(w, def, b)
+      );
       if (!hasMatchingAmmo) {
         warnings.push(
           tr(
@@ -1237,14 +1427,6 @@ export function createBlankMechDraft(tonnage = 50): MechRecord {
 export function cloneMechToDraft(source: MechRecord): MechRecord {
   const newId = generateCustomId();
   const baseModel = source.model.endsWith('-C') ? source.model : `${source.model}-C`;
-  const normalizedEngineType: EngineType =
-    source.engineType === 'XL' ? 'XL' : 'Standard';
-  const normalizedStructureType: StructureType =
-    source.structureType === 'Endo Steel' ? 'Endo Steel' : 'Standard';
-  const normalizedArmorType: ArmorType =
-    source.armorType === 'Ferro-Fibrous' ? 'Ferro-Fibrous' : 'Standard';
-  const normalizedTechBase: TechBase =
-    source.techBase === 'Clan' ? 'Clan' : 'Inner Sphere';
 
   const clonedWeapons: MechWeaponMount[] = source.weapons.map((w, idx) => ({
     ...w,
@@ -1274,10 +1456,10 @@ export function cloneMechToDraft(source: MechRecord): MechRecord {
     fullName: `${source.chassis} ${baseModel}`.trim(),
     isCustom: true,
     source: 'custom',
-    techBase: normalizedTechBase,
-    engineType: normalizedEngineType,
-    structureType: normalizedStructureType,
-    armorType: normalizedArmorType,
+    techBase: source.techBase,
+    engineType: source.engineType,
+    structureType: source.structureType,
+    armorType: source.armorType,
     armor: { ...source.armor },
     structure: { ...source.structure },
     hasCase: source.hasCase ? { ...source.hasCase } : {},

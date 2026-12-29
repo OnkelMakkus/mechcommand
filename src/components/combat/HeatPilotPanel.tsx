@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Ban,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -11,12 +13,13 @@ import {
   Minus,
   Plus,
   ShieldAlert,
+  Swords,
   User,
   X
 } from 'lucide-react';
 import type { AmmoBin, MechWeaponMount } from '../../types/mech';
 import type { CombatMechState, MovementMode, PilotState } from '../../types/combat';
-import { deriveCombatStats, HEAT_SCALE_EFFECTS } from '../../engine/combatEngine';
+import { deriveCombatStats, getMovementTmm, HEAT_SCALE_EFFECTS } from '../../engine/combatEngine';
 import { calculateAdjustedBv2, getPilotSkillPresets } from '../../engine/bv2';
 import {
   DEFAULT_GATOR_CONTEXT,
@@ -39,6 +42,10 @@ export interface HeatPilotPanelProps {
   onCommitEndPhase: () => void;
   onUndo: () => void;
   hideWeaponsAmmo?: boolean;
+  onToggleMoved?: () => void;
+  onToggleNoFire?: () => void;
+  onTogglePhysical?: () => void;
+  onToggleTurnDone?: () => void;
 }
 
 const PILOT_HIT_LABELS = [
@@ -80,7 +87,11 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
   onSetPilotHits,
   onSetPilotInfo,
   onCommitEndPhase,
-  hideWeaponsAmmo = false
+  hideWeaponsAmmo = false,
+  onToggleMoved,
+  onToggleNoFire,
+  onTogglePhysical,
+  onToggleTurnDone
 }) => {
   const { tr } = useI18n();
   const [showScaleTable, setShowScaleTable] = useState(false);
@@ -111,6 +122,27 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
     mechState.movementMode === 'jump'
       ? Math.max(3, mechState.jumpHexes || 1)
       : Math.max(3, stats.effectiveJumpMP);
+
+  const ownTmm = getMovementTmm(
+    mechState.movementMode,
+    mechState.jumpHexes,
+    stats.effectiveWalkMP,
+    stats.effectiveRunMP
+  );
+
+  const movementLabelMap: Record<MovementMode, string> = {
+    still: tr('Still', 'Stehen'),
+    walk: tr('Walk', 'Gehen'),
+    run: tr('Run', 'Rennen'),
+    jump: tr('Jump', 'Springen')
+  };
+
+  const firedCount = mechState.firedWeaponIds.length;
+  const hasMovedFlag = Boolean(mechState.hasMoved);
+  const hasFiredFlag = Boolean(mechState.hasFired) || firedCount > 0;
+  const noFireFlag = Boolean(mechState.noFireThisTurn);
+  const hasPhysicalFlag = Boolean(mechState.hasPhysical);
+  const turnDoneFlag = Boolean(mechState.turnDone);
 
   const handleMovementSelect = (mode: MovementMode) => {
     if (mode === 'jump') {
@@ -173,6 +205,184 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
 
       {showHeatSection && (
         <>
+          {/* Turn Status Checklist Bar */}
+          <div className="rounded-xl border border-cockpit-border bg-cockpit-panel p-2.5 shadow-lg">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                {tr('Turn Action Checklist', 'Runden-Aktionsstatus')} ({tr('Turn', 'Runde')}{' '}
+                {mechState.turn})
+              </span>
+              {hasMovedFlag && (
+                <span className="rounded bg-cockpit-bg px-2 py-0.5 font-mono text-[11px] font-bold text-cockpit-cyan">
+                  TMM +{ownTmm}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {/* 1. Moved */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (onToggleMoved) {
+                    onToggleMoved();
+                  } else {
+                    onSetMovement(mechState.movementMode);
+                  }
+                }}
+                aria-pressed={hasMovedFlag}
+                className={`flex min-h-[48px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 ${
+                  hasMovedFlag
+                    ? 'border-emerald-500/70 bg-emerald-950/60 text-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.16)]'
+                    : 'border-cockpit-border bg-cockpit-card text-slate-300 hover:border-slate-500'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-xs font-extrabold">
+                    <Footprints className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{tr('Moved', 'Bewegt')}</span>
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-slate-300">
+                    {hasMovedFlag
+                      ? `${movementLabelMap[mechState.movementMode]} ✓`
+                      : tr('Tap to confirm', 'Bestätigen')}
+                  </div>
+                </div>
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-black ${
+                    hasMovedFlag
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'border border-cockpit-border bg-cockpit-bg text-slate-500'
+                  }`}
+                >
+                  {hasMovedFlag ? <Check className="h-3.5 w-3.5" /> : '?'}
+                </span>
+              </button>
+
+              {/* 2. Fired / No Fire */}
+              <button
+                type="button"
+                onClick={() => onToggleNoFire?.()}
+                disabled={!onToggleNoFire}
+                aria-pressed={hasFiredFlag || noFireFlag}
+                title={tr(
+                  'Tap to toggle holding fire (No Fire) — clears active weapons when turned on',
+                  'Tippen für Feuerverzicht (Kein Feuer) — setzt aktive Waffen zurück'
+                )}
+                className={`flex min-h-[48px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 disabled:opacity-60 ${
+                  hasFiredFlag
+                    ? 'border-cockpit-amber bg-amber-950/60 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.18)]'
+                    : noFireFlag
+                      ? 'border-cockpit-cyan bg-cyan-950/60 text-cyan-200 shadow-[0_0_10px_rgba(56,189,248,0.18)]'
+                      : 'border-cockpit-border bg-cockpit-card text-slate-300 hover:border-slate-500'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-xs font-extrabold">
+                    {noFireFlag ? (
+                      <Ban className="h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <Flame className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {hasFiredFlag
+                        ? `${tr('Fired', 'Feuer')} (${firedCount})`
+                        : noFireFlag
+                          ? tr('No Fire', 'Kein Feuer')
+                          : tr('No Fire', 'Kein Feuer')}
+                    </span>
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-slate-300">
+                    {hasFiredFlag
+                      ? tr('Tap = No Fire', 'Tippen = Kein Feuer')
+                      : noFireFlag
+                        ? tr('Holding fire ✓', 'Feuerverzicht ✓')
+                        : tr('Hold fire / weapons', 'Feuerverzicht')}
+                  </div>
+                </div>
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-black ${
+                    hasFiredFlag
+                      ? 'bg-cockpit-amber text-slate-950'
+                      : noFireFlag
+                        ? 'bg-cockpit-cyan text-slate-950'
+                        : 'border border-cockpit-border bg-cockpit-bg text-slate-500'
+                  }`}
+                >
+                  {hasFiredFlag || noFireFlag ? <Check className="h-3.5 w-3.5" /> : '?'}
+                </span>
+              </button>
+
+              {/* 3. Physical */}
+              <button
+                type="button"
+                onClick={() => onTogglePhysical?.()}
+                disabled={!onTogglePhysical}
+                aria-pressed={hasPhysicalFlag}
+                className={`flex min-h-[48px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 disabled:opacity-60 ${
+                  hasPhysicalFlag
+                    ? 'border-purple-400/80 bg-purple-950/60 text-purple-200 shadow-[0_0_10px_rgba(192,132,252,0.18)]'
+                    : 'border-cockpit-border bg-cockpit-card text-slate-300 hover:border-slate-500'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-xs font-extrabold">
+                    <Swords className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{tr('Physical', 'Nahkampf')}</span>
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-slate-300">
+                    {hasPhysicalFlag
+                      ? tr('Kick/Punch ✓', 'Tritt/Schlag ✓')
+                      : tr('Optional melee', 'Optional')}
+                  </div>
+                </div>
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-black ${
+                    hasPhysicalFlag
+                      ? 'bg-purple-400 text-slate-950'
+                      : 'border border-cockpit-border bg-cockpit-bg text-slate-500'
+                  }`}
+                >
+                  {hasPhysicalFlag ? <Check className="h-3.5 w-3.5" /> : '–'}
+                </span>
+              </button>
+
+              {/* 4. Turn Done */}
+              <button
+                type="button"
+                onClick={() => onToggleTurnDone?.()}
+                disabled={!onToggleTurnDone}
+                aria-pressed={turnDoneFlag}
+                className={`flex min-h-[48px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 disabled:opacity-60 ${
+                  turnDoneFlag
+                    ? 'border-emerald-400 bg-emerald-600/30 text-emerald-100 shadow-[0_0_12px_rgba(52,211,153,0.22)]'
+                    : 'border-cockpit-border bg-cockpit-card text-slate-300 hover:border-emerald-500/50'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-xs font-extrabold">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{tr('Turn Done', 'Fertig')}</span>
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-slate-300">
+                    {turnDoneFlag
+                      ? tr('Ready ✓', 'Bereit ✓')
+                      : tr('Mark finished', 'Abschließen')}
+                  </div>
+                </div>
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-black ${
+                    turnDoneFlag
+                      ? 'bg-emerald-400 text-slate-950'
+                      : 'border border-cockpit-border bg-cockpit-bg text-slate-500'
+                  }`}
+                >
+                  {turnDoneFlag ? <Check className="h-3.5 w-3.5" /> : '○'}
+                </span>
+              </button>
+            </div>
+          </div>
+
           {/* Movement Selection */}
           <div className="rounded-xl border border-cockpit-border bg-cockpit-panel p-3 shadow-lg">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">

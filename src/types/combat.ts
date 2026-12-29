@@ -55,6 +55,12 @@ export interface CombatSnapshot {
   otherHeat: number;
   pilot: PilotState;
   turn: number;
+  /** Per-turn action overview flags (reset on End Phase) */
+  hasMoved?: boolean;
+  hasFired?: boolean;
+  noFireThisTurn?: boolean;
+  hasPhysical?: boolean;
+  turnDone?: boolean;
 }
 
 export interface CombatMechState extends CombatSnapshot {

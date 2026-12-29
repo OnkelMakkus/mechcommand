@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   Database,
+  Dices,
   Download,
   Lock,
   Minus,
@@ -13,13 +14,16 @@ import {
   Plus,
   RefreshCw,
   Scale,
+  Search,
   Share2,
   Sliders,
   Swords,
-  Unlock
+  Unlock,
+  X
 } from 'lucide-react';
 import {
   ERA_YEAR_PRESETS,
+  type BalanceMode,
   type MatchedUnit,
   type MatchmakerConfig,
   type MatchmakerSlotPin,
@@ -31,7 +35,8 @@ import type {
   EraTag,
   MechCatalogSummary,
   MechRecord,
-  TechBase
+  TechBase,
+  WeightClass
 } from '../../types/mech';
 import type { ForceTemplate, TemplateUnitEntry } from '../../types/templates';
 import { calculateAdjustedBv2 } from '../../engine/bv2';
@@ -39,6 +44,7 @@ import {
   generateBalancedMatchups,
   getFactionBaselinePilotSkills,
   getMatchingVariantsForMini,
+  matchesYearFilter,
   recalculateMatchup
 } from '../../engine/matchmaker';
 import { useI18n } from '../../i18n/I18nContext';
@@ -71,6 +77,73 @@ const YEAR_FLOOR = 2439;
 const YEAR_CEILING = 3155;
 
 const BV_PRESETS = [3000, 4000, 5000, 6000, 8000];
+const TONNAGE_PRESETS = [0, 150, 200, 250, 300, 350];
+
+const BALANCE_MODES: Array<{
+  id: BalanceMode;
+  labelEn: string;
+  labelDe: string;
+  descEn: string;
+  descDe: string;
+}> = [
+  {
+    id: 'bv2',
+    labelEn: 'BV2 Balance',
+    labelDe: 'BV2-Balance',
+    descEn: 'Optimize Battle Value 2 around your target',
+    descDe: 'Optimiert Battle Value 2 rund um dein Ziel'
+  },
+  {
+    id: 'tonnage',
+    labelEn: 'Tonnage Balance',
+    labelDe: 'Tonnage-Balance',
+    descEn: 'Match total tonnage per side — fast tabletop setup without BV2 math',
+    descDe: 'Gleicht Gesamt-Tonnage pro Seite an — schnell & klassisch ohne BV2-Rechnen'
+  },
+  {
+    id: 'weight-class',
+    labelEn: 'Weight-Class Mirror',
+    labelDe: 'Klassen-Spiegel',
+    descEn: 'Mirrors exact Light / Medium / Heavy / Assault counts across both sides',
+    descDe: 'Spiegelt exakte Light / Medium / Heavy / Assault Anzahl auf beiden Seiten'
+  },
+  {
+    id: 'random',
+    labelEn: 'Free Random',
+    labelDe: 'Freier Zufall',
+    descEn: 'Pure randomized matchup honoring formation, year range & pre-picks',
+    descDe: 'Freier Zufall nach Formation, Jahresfenster & Vorab-Picks ohne BV2-Druck'
+  }
+];
+
+function formatWeightClassSummary(units: MatchedUnit[]): string {
+  const counts: Record<WeightClass, number> = {
+    Light: 0,
+    Medium: 0,
+    Heavy: 0,
+    Assault: 0
+  };
+  for (const u of units) counts[u.weightClass] += 1;
+  const parts: string[] = [];
+  if (counts.Light > 0) parts.push(`${counts.Light}L`);
+  if (counts.Medium > 0) parts.push(`${counts.Medium}M`);
+  if (counts.Heavy > 0) parts.push(`${counts.Heavy}H`);
+  if (counts.Assault > 0) parts.push(`${counts.Assault}A`);
+  return parts.join(' / ') || '—';
+}
+
+function isExactClassMirror(teamA: MatchedUnit[], teamB: MatchedUnit[]): boolean {
+  const cA: Record<WeightClass, number> = { Light: 0, Medium: 0, Heavy: 0, Assault: 0 };
+  const cB: Record<WeightClass, number> = { Light: 0, Medium: 0, Heavy: 0, Assault: 0 };
+  for (const u of teamA) cA[u.weightClass] += 1;
+  for (const u of teamB) cB[u.weightClass] += 1;
+  return (
+    cA.Light === cB.Light &&
+    cA.Medium === cB.Medium &&
+    cA.Heavy === cB.Heavy &&
+    cA.Assault === cB.Assault
+  );
+}
 
 const FORMATION_PRESETS: Array<{
   id: string;
@@ -245,7 +318,9 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
     return found ? tr(found.hintEn, found.hintDe) : '';
   };
 
+  const [balanceMode, setBalanceMode] = useState<BalanceMode>('bv2');
   const [targetBv2, setTargetBv2] = useState<number>(5000);
+  const [targetTonnage, setTargetTonnage] = useState<number>(0); // 0 = Auto
   const [teamASize, setTeamASize] = useState<number>(4);
   const [teamBSize, setTeamBSize] = useState<number>(4);
   const [customFormationMode, setCustomFormationMode] = useState<boolean>(false);
@@ -256,10 +331,10 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
   );
   const [category, setCategory] = useState<TacticalCategory>('balanced');
 
-  // Year Range Filter (2439–3151/3155) + Older Chassis Toggle
+  // Year Range Filter (2439–3151/3155) + Optional Older Chassis Toggle (Strict by default!)
   const [yearMin, setYearMin] = useState<number>(2781);
   const [yearMax, setYearMax] = useState<number>(3067);
-  const [includeEarlierYears, setIncludeEarlierYears] = useState<boolean>(true);
+  const [includeEarlierYears, setIncludeEarlierYears] = useState<boolean>(false);
 
   const [techMode, setTechMode] = useState<string>('MIXED');
   const [allowPilotSkillAdjustment, setAllowPilotSkillAdjustment] =
@@ -269,6 +344,8 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
   const [excludeUnderConstruction, setExcludeUnderConstruction] =
     useState<boolean>(true);
   const [pins, setPins] = useState<MatchmakerSlotPin[]>([]);
+  const [pickSearchA, setPickSearchA] = useState<string>('');
+  const [pickSearchB, setPickSearchB] = useState<string>('');
 
   const [matchups, setMatchups] = useState<MatchupResult[]>([]);
   const [generationError, setGenerationError] = useState<string | null>(null);
@@ -332,6 +409,165 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
     const found = TECH_OPTIONS.find((t) => t.id === techMode);
     return found ? found.bases : ['Inner Sphere', 'Clan', 'Mixed'];
   }, [category, techMode]);
+
+  // Eligible chassis pool for Pre-Matchmaker Picks (respects year range, tech base, underConstruction, and remaining qty)
+  const eligiblePickPool = useMemo(() => {
+    const mergedList = Array.from(mechSummaryMap.values());
+    const yearOpts = { yearMin, yearMax, includeEarlierYears };
+
+    // Count how many times each miniatureId is already pinned across Team A & Team B
+    const pinnedCounts = new Map<string, number>();
+    for (const p of pins) {
+      pinnedCounts.set(p.miniatureId, (pinnedCounts.get(p.miniatureId) || 0) + 1);
+    }
+
+    const entries: Array<{
+      miniatureId: string;
+      chassis: string;
+      totalQty: number;
+      remainingQty: number;
+      tonnage: number;
+      weightClass: WeightClass;
+      variants: MechCatalogSummary[];
+    }> = [];
+
+    if (sourcePool === 'hangar') {
+      for (const mini of hangar) {
+        if (excludeUnderConstruction && mini.underConstruction) continue;
+        const qty = Math.max(0, Math.floor(mini.quantity));
+        if (qty <= 0) continue;
+        const variants = getMatchingVariantsForMini(
+          mini,
+          mergedList,
+          ALL_ERAS,
+          allowedTechBases,
+          yearOpts
+        );
+        if (variants.length === 0) continue;
+        const used = pinnedCounts.get(mini.id) || 0;
+        entries.push({
+          miniatureId: mini.id,
+          chassis: mini.chassis,
+          totalQty: qty,
+          remainingQty: Math.max(0, qty - used),
+          tonnage: variants[0].tonnage,
+          weightClass: variants[0].weightClass,
+          variants
+        });
+      }
+    } else {
+      const techSet = new Set(allowedTechBases);
+      const byChassis = new Map<string, { chassis: string; variants: MechCatalogSummary[] }>();
+      for (const m of mergedList) {
+        if (!matchesYearFilter(m.year, yearOpts)) continue;
+        if (techSet.size > 0 && !techSet.has(m.techBase)) continue;
+        const key = m.chassis.trim().toLowerCase().replace(/\s+/g, ' ');
+        const group = byChassis.get(key);
+        if (group) {
+          group.variants.push(m);
+        } else {
+          byChassis.set(key, { chassis: m.chassis, variants: [m] });
+        }
+      }
+      for (const [key, group] of byChassis.entries()) {
+        const miniatureId = `catalog-${key.replace(/[^a-z0-9]+/g, '-')}`;
+        const used = pinnedCounts.get(miniatureId) || 0;
+        entries.push({
+          miniatureId,
+          chassis: group.chassis,
+          totalQty: 1,
+          remainingQty: Math.max(0, 1 - used),
+          tonnage: group.variants[0].tonnage,
+          weightClass: group.variants[0].weightClass,
+          variants: group.variants
+        });
+      }
+    }
+
+    entries.sort((a, b) => a.chassis.localeCompare(b.chassis));
+    return entries;
+  }, [
+    allowedTechBases,
+    excludeUnderConstruction,
+    hangar,
+    includeEarlierYears,
+    mechSummaryMap,
+    pins,
+    sourcePool,
+    yearMax,
+    yearMin
+  ]);
+
+  const pickPoolById = useMemo(() => {
+    const map = new Map<string, (typeof eligiblePickPool)[number]>();
+    for (const item of eligiblePickPool) {
+      map.set(item.miniatureId, item);
+    }
+    return map;
+  }, [eligiblePickPool]);
+
+  const handleSwitchSourcePool = (nextPool: 'hangar' | 'catalog') => {
+    if (nextPool === sourcePool) return;
+    setSourcePool(nextPool);
+    setPins([]);
+  };
+
+  const handleAddPrePick = (team: 'A' | 'B', miniatureId: string) => {
+    if (!miniatureId) return;
+    const maxSlots = team === 'A' ? teamASize : teamBSize;
+    const currentTeamCount = pins.filter((p) => p.team === team).length;
+    if (currentTeamCount >= maxSlots) return;
+
+    const item = pickPoolById.get(miniatureId);
+    if (!item || item.remainingQty <= 0) return;
+
+    setPins((prev) => [
+      ...prev,
+      {
+        team,
+        miniatureId: item.miniatureId,
+        chassis: item.chassis
+      }
+    ]);
+    if (team === 'A') setPickSearchA('');
+    else setPickSearchB('');
+  };
+
+  const handleRemovePrePick = (pinIndex: number) => {
+    setPins((prev) => prev.filter((_, idx) => idx !== pinIndex));
+  };
+
+  const handleSetPrePickMode = (
+    pinIndex: number,
+    mode: 'auto' | 'exact'
+  ) => {
+    setPins((prev) =>
+      prev.map((p, idx) => {
+        if (idx !== pinIndex) return p;
+        if (mode === 'auto') {
+          return {
+            team: p.team,
+            miniatureId: p.miniatureId,
+            chassis: p.chassis
+          };
+        }
+        const entry = pickPoolById.get(p.miniatureId);
+        const firstVariantId = entry?.variants[0]?.id ?? p.lockedVariantId;
+        return {
+          ...p,
+          lockedVariantId: firstVariantId
+        };
+      })
+    );
+  };
+
+  const handleSetPrePickVariant = (pinIndex: number, variantId: string) => {
+    setPins((prev) =>
+      prev.map((p, idx) =>
+        idx === pinIndex ? { ...p, lockedVariantId: variantId } : p
+      )
+    );
+  };
 
   const handleSelectCategory = (nextCat: TacticalCategory) => {
     setCategory(nextCat);
@@ -397,15 +633,17 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
       teamBSize,
       allowedEras: ALL_ERAS,
       allowedTechBases,
-      allowPilotSkillAdjustment,
-      balanceWeightClasses,
-      pins: sourcePool === 'hangar' ? pins : [],
+      allowPilotSkillAdjustment: balanceMode === 'bv2' && allowPilotSkillAdjustment,
+      balanceWeightClasses: balanceMode === 'bv2' && balanceWeightClasses,
+      pins,
       yearMin,
       yearMax,
       includeEarlierYears,
       category,
       sourcePool,
-      excludeUnderConstruction
+      excludeUnderConstruction,
+      balanceMode,
+      targetTonnage: balanceMode === 'tonnage' ? targetTonnage : undefined
     };
 
     try {
@@ -445,27 +683,20 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
       (p) =>
         p.team === team &&
         p.miniatureId === unit.miniatureId &&
-        p.lockedVariantId === unit.mechId
+        (!p.lockedVariantId || p.lockedVariantId === unit.mechId)
     );
   };
 
   const togglePinUnit = (team: 'A' | 'B', unit: MatchedUnit) => {
     setPins((prev) => {
-      const exists = prev.some(
+      const idx = prev.findIndex(
         (p) =>
           p.team === team &&
           p.miniatureId === unit.miniatureId &&
-          p.lockedVariantId === unit.mechId
+          (!p.lockedVariantId || p.lockedVariantId === unit.mechId)
       );
-      if (exists) {
-        return prev.filter(
-          (p) =>
-            !(
-              p.team === team &&
-              p.miniatureId === unit.miniatureId &&
-              p.lockedVariantId === unit.mechId
-            )
-        );
+      if (idx !== -1) {
+        return prev.filter((_, i) => i !== idx);
       }
       const nextPin: MatchmakerSlotPin = {
         team,
@@ -726,7 +957,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
           <div className="flex items-center gap-1.5 bg-cockpit-bg p-1 rounded-xl border border-cockpit-border">
             <button
               type="button"
-              onClick={() => setSourcePool('hangar')}
+              onClick={() => handleSwitchSourcePool('hangar')}
               className={`min-h-[44px] px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
                 sourcePool === 'hangar'
                   ? 'bg-amber-500 text-slate-950'
@@ -743,7 +974,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setSourcePool('catalog')}
+              onClick={() => handleSwitchSourcePool('catalog')}
               className={`min-h-[44px] px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
                 sourcePool === 'catalog'
                   ? 'bg-cyan-400 text-slate-950'
@@ -758,6 +989,45 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                 )}
               </span>
             </button>
+          </div>
+        </div>
+
+        {/* 4-Button Balance Mode Selector */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              {tr('Balance Mode', 'Balance-Modus')}
+            </label>
+            <span className="text-xs text-emerald-300">
+              {tr(
+                BALANCE_MODES.find((b) => b.id === balanceMode)?.descEn ?? '',
+                BALANCE_MODES.find((b) => b.id === balanceMode)?.descDe ?? ''
+              )}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {BALANCE_MODES.map((bm) => {
+              const active = balanceMode === bm.id;
+              return (
+                <button
+                  key={bm.id}
+                  type="button"
+                  onClick={() => setBalanceMode(bm.id)}
+                  className={`min-h-[46px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition-colors flex items-center justify-center gap-2 ${
+                    active
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow'
+                      : 'bg-cockpit-bg text-slate-200 border-cockpit-border hover:border-emerald-400/50'
+                  }`}
+                >
+                  {bm.id === 'random' ? (
+                    <Dices className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Scale className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{tr(bm.labelEn, bm.labelDe)}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -822,57 +1092,140 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {/* Target BV2 */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                {tr('Target BV2 per Side', 'Ziel-BV2 pro Seite')}
-              </label>
-              <span className="text-lg font-bold text-amber-400">
-                {targetBv2.toLocaleString(numLocale)} BV2
-              </span>
-            </div>
+          {/* Dynamic Balance Target Panel (BV2 / Tonnage / Weight-Class / Random) */}
+          {balanceMode === 'bv2' && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  {tr('Target BV2 per Side', 'Ziel-BV2 pro Seite')}
+                </label>
+                <span className="text-lg font-bold text-amber-400">
+                  {targetBv2.toLocaleString(numLocale)} BV2
+                </span>
+              </div>
 
-            <div className="flex flex-wrap gap-2">
-              {BV_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setTargetBv2(preset)}
-                  className={`min-h-[44px] px-3.5 rounded-lg text-sm font-bold border transition-colors ${
-                    targetBv2 === preset
-                      ? 'bg-amber-500 text-slate-950 border-amber-400'
-                      : 'bg-cockpit-bg text-slate-200 border-cockpit-border hover:border-amber-400/50'
-                  }`}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
+              <div className="flex flex-wrap gap-2">
+                {BV_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setTargetBv2(preset)}
+                    className={`min-h-[44px] px-3.5 rounded-lg text-sm font-bold border transition-colors ${
+                      targetBv2 === preset
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'bg-cockpit-bg text-slate-200 border-cockpit-border hover:border-amber-400/50'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
 
-            <div className="flex items-center gap-3 pt-1">
-              <input
-                type="range"
-                min={1500}
-                max={12000}
-                step={250}
-                value={targetBv2}
-                onChange={(e) => setTargetBv2(Number(e.target.value))}
-                className="flex-1 accent-amber-500 h-2 cursor-pointer"
-              />
-              <input
-                type="number"
-                min={500}
-                max={25000}
-                step={100}
-                value={targetBv2}
-                onChange={(e) =>
-                  setTargetBv2(Math.max(500, Number(e.target.value) || 500))
-                }
-                className="w-24 min-h-[44px] px-2.5 rounded-lg bg-cockpit-bg border border-cockpit-border text-center font-bold text-amber-300 text-sm"
-              />
+              <div className="flex items-center gap-3 pt-1">
+                <input
+                  type="range"
+                  min={1500}
+                  max={12000}
+                  step={250}
+                  value={targetBv2}
+                  onChange={(e) => setTargetBv2(Number(e.target.value))}
+                  className="flex-1 accent-amber-500 h-2 cursor-pointer"
+                />
+                <input
+                  type="number"
+                  min={500}
+                  max={25000}
+                  step={100}
+                  value={targetBv2}
+                  onChange={(e) =>
+                    setTargetBv2(Math.max(500, Number(e.target.value) || 500))
+                  }
+                  className="w-24 min-h-[44px] px-2.5 rounded-lg bg-cockpit-bg border border-cockpit-border text-center font-bold text-amber-300 text-sm"
+                />
+              </div>
             </div>
-          </div>
+          )}
+
+          {balanceMode === 'tonnage' && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  {tr('Target Tonnage per Side', 'Ziel-Tonnage pro Seite')}
+                </label>
+                <span className="text-lg font-bold text-emerald-400">
+                  {targetTonnage === 0
+                    ? tr('Auto (Match Sides)', 'Auto (Seiten angleichen)')
+                    : `${targetTonnage}t`}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {TONNAGE_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setTargetTonnage(preset)}
+                    className={`min-h-[44px] px-3.5 rounded-lg text-sm font-bold border transition-colors ${
+                      targetTonnage === preset
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                        : 'bg-cockpit-bg text-slate-200 border-cockpit-border hover:border-emerald-400/50'
+                    }`}
+                  >
+                    {preset === 0 ? tr('Auto', 'Auto') : `${preset}t`}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-3 pt-1">
+                <span className="text-xs text-slate-400">
+                  {tr(
+                    'Ignores BV2 target — balances total tonnage evenly across both teams.',
+                    'Ignoriert BV2-Ziel — gleicht die Gesamt-Tonnage beider Teams direkt an.'
+                  )}
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={1000}
+                  step={25}
+                  value={targetTonnage}
+                  onChange={(e) =>
+                    setTargetTonnage(Math.max(0, Number(e.target.value) || 0))
+                  }
+                  aria-label={tr('Custom target tonnage', 'Eigene Ziel-Tonnage')}
+                  className="w-24 min-h-[44px] px-2.5 rounded-lg bg-cockpit-bg border border-cockpit-border text-center font-bold text-emerald-300 text-sm shrink-0"
+                />
+              </div>
+            </div>
+          )}
+
+          {balanceMode === 'weight-class' && (
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/40 p-4 flex flex-col justify-center space-y-1.5">
+              <div className="text-sm font-extrabold text-emerald-300">
+                {tr('Weight-Class Mirror Active', 'Gewichtsklassen-Spiegel aktiv')}
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300">
+                {tr(
+                  'Matches identical Light / Medium / Heavy / Assault counts across Team Alpha and Team Bravo (honoring Pre-Match Picks first, minimizing tonnage gap as tie-breaker).',
+                  'Spiegelt exakt die Anzahl an Light / Medium / Heavy / Assault Mechs zwischen Team Alpha und Team Bravo (Vorab-Picks zuerst, Tonnage-Abstand als Tie-Breaker).'
+                )}
+              </p>
+            </div>
+          )}
+
+          {balanceMode === 'random' && (
+            <div className="rounded-xl bg-cyan-500/10 border border-cyan-400/40 p-4 flex flex-col justify-center space-y-1.5">
+              <div className="text-sm font-extrabold text-cyan-300">
+                {tr('Free Random Matchup Mode', 'Freier Zufalls-Modus')}
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300">
+                {tr(
+                  'Rolls 3 completely free randomized matchups honoring your formation, year range, tactical category & Pre-Match Picks — with BV2 & Tonnage shown as info only.',
+                  'Würfelt 3 völlig freie Zufalls-Matchups gemäß Formation, Jahresfenster, Kategorie & Vorab-Picks — BV2 & Tonnage werden nur als Info angezeigt.'
+                )}
+              </p>
+            </div>
+          )}
 
           {/* Formation */}
           <div className="space-y-2.5">
@@ -1019,7 +1372,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
               })}
             </div>
 
-            {/* Start Year / Max Year Sliders + Numeric Inputs */}
+            {/* Start Year / Max Year Sliders + Numeric Inputs (ALWAYS editable!) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs text-slate-400">
@@ -1032,9 +1385,8 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                     min={YEAR_FLOOR}
                     max={YEAR_CEILING}
                     value={yearMin}
-                    disabled={includeEarlierYears}
                     onChange={(e) => handleYearMinChange(Number(e.target.value))}
-                    className="flex-1 accent-amber-500 h-2 cursor-pointer disabled:opacity-40"
+                    className="flex-1 accent-amber-500 h-2 cursor-pointer"
                   />
                   <input
                     type="number"
@@ -1075,7 +1427,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
               </div>
             </div>
 
-            {/* Prominent Older Chassis Toggle */}
+            {/* Optional Older Chassis Toggle (Strict From -> To by default!) */}
             <button
               type="button"
               onClick={() => setIncludeEarlierYears((v) => !v)}
@@ -1087,13 +1439,13 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
             >
               <span>
                 {tr(
-                  `Allow Earlier Chassis (up to ${yearMax})`,
-                  `Ältere Chassis zulassen (bis Endjahr ${yearMax})`
+                  'Include earlier chassis (before From Year)',
+                  'Ältere Chassis vor Von-Jahr zulassen'
                 )}
               </span>
               <span className="px-2 py-0.5 rounded text-[11px] uppercase bg-black/30">
                 {includeEarlierYears
-                  ? tr('ON (Default)', 'EIN (Standard)')
+                  ? tr('ON (≤ To Year)', 'EIN (≤ Bis-Jahr)')
                   : tr('OFF (Strict)', 'AUS (Strikt)')}
               </span>
             </button>
@@ -1150,41 +1502,284 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
           </div>
         </div>
 
-        {/* Toggles & Pins Summary */}
-        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-3 pt-2 border-t border-cockpit-border/70">
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <button
-              type="button"
-              onClick={() => setAllowPilotSkillAdjustment((v) => !v)}
-              className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold flex items-center gap-2 ${
-                allowPilotSkillAdjustment
-                  ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
-                  : 'bg-cockpit-bg border-cockpit-border text-slate-400'
-              }`}
-            >
-              <Scale className="w-4 h-4 shrink-0" />
-              <span>
+        {/* Pre-Matchmaker Picks (Team Alpha & Team Bravo) */}
+        <div className="space-y-2.5 pt-2 border-t border-cockpit-border/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
                 {tr(
-                  'Fine-tune Pilot Skills (around faction baseline)',
-                  'Piloten-Skills feinjustieren (um Fraktions-Standard)'
+                  'Pre-Match Picks (Optional — Lock Mechs Before Rolling)',
+                  'Vorab-Picks (Optional — Mechs vor dem Würfeln festlegen)'
                 )}
               </span>
-            </button>
+            </div>
+            {pins.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPins([])}
+                className="min-h-[38px] px-3 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-1.5"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>
+                  {tr(
+                    `Clear all picks (${pins.length})`,
+                    `Alle Picks leeren (${pins.length})`
+                  )}
+                </span>
+              </button>
+            )}
+          </div>
 
-            <button
-              type="button"
-              onClick={() => setBalanceWeightClasses((v) => !v)}
-              className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold flex items-center gap-2 ${
-                balanceWeightClasses
-                  ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
-                  : 'bg-cockpit-bg border-cockpit-border text-slate-400'
-              }`}
-            >
-              <Sliders className="w-4 h-4 shrink-0" />
-              <span>
-                {tr('Balance Weight Classes', 'Gewichtsklassen ausbalancieren')}
-              </span>
-            </button>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {(['A', 'B'] as const).map((teamKey) => {
+              const isA = teamKey === 'A';
+              const maxSlots = isA ? teamASize : teamBSize;
+              const searchVal = isA ? pickSearchA : pickSearchB;
+              const setSearchVal = isA ? setPickSearchA : setPickSearchB;
+              const teamPins = pins
+                .map((pin, idx) => ({ pin, idx }))
+                .filter((x) => x.pin.team === teamKey);
+              const isFull = teamPins.length >= maxSlots;
+
+              const q = searchVal.trim().toLowerCase();
+              const availableOptions = eligiblePickPool.filter((entry) => {
+                if (entry.remainingQty <= 0) return false;
+                if (category === 'is-vs-clan') {
+                  const wantTech = isA ? 'Inner Sphere' : 'Clan';
+                  if (!entry.variants.some((v) => v.techBase === wantTech)) {
+                    return false;
+                  }
+                }
+                if (!q) return true;
+                return (
+                  entry.chassis.toLowerCase().includes(q) ||
+                  entry.weightClass.toLowerCase().includes(q) ||
+                  String(entry.tonnage).includes(q)
+                );
+              });
+
+              return (
+                <div
+                  key={teamKey}
+                  className={`rounded-xl bg-cockpit-bg/70 border p-3.5 space-y-3 ${
+                    isA ? 'border-amber-500/35' : 'border-cyan-500/35'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-xs font-extrabold uppercase tracking-wider ${
+                        isA ? 'text-amber-400' : 'text-cyan-400'
+                      }`}
+                    >
+                      {isA
+                        ? tr('Team Alpha Picks', 'Team Alpha Picks')
+                        : tr('Team Bravo Picks', 'Team Bravo Picks')}
+                    </span>
+                    <span className="text-xs font-bold text-slate-400">
+                      {teamPins.length} / {maxSlots}
+                    </span>
+                  </div>
+
+                  {/* Searchable Chassis Dropdown */}
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={searchVal}
+                        disabled={isFull}
+                        onChange={(e) => setSearchVal(e.target.value)}
+                        placeholder={tr(
+                          'Filter chassis...',
+                          'Chassis filtern...'
+                        )}
+                        aria-label={tr(
+                          `Filter chassis for Team ${teamKey}`,
+                          `Chassis für Team ${teamKey} filtern`
+                        )}
+                        className="w-full min-h-[44px] pl-9 pr-3 rounded-lg bg-cockpit-panel border border-cockpit-border text-xs sm:text-sm text-slate-100 placeholder-slate-500 disabled:opacity-40"
+                      />
+                    </div>
+                    <select
+                      value=""
+                      disabled={isFull || availableOptions.length === 0}
+                      onChange={(e) => handleAddPrePick(teamKey, e.target.value)}
+                      aria-label={tr(
+                        `Add Mech to Team ${teamKey}`,
+                        `Mech zu Team ${teamKey} hinzufügen`
+                      )}
+                      className="flex-1 min-h-[44px] px-2.5 rounded-lg bg-cockpit-panel border border-cockpit-border text-xs sm:text-sm text-slate-100 disabled:opacity-40"
+                    >
+                      <option value="">
+                        {isFull
+                          ? tr('Slots full', 'Alle Slots belegt')
+                          : availableOptions.length === 0
+                          ? tr('No eligible chassis', 'Keine Chassis verfügbar')
+                          : tr(
+                              `+ Add Chassis (${availableOptions.length})`,
+                              `+ Chassis wählen (${availableOptions.length})`
+                            )}
+                      </option>
+                      {availableOptions.map((entry) => (
+                        <option key={entry.miniatureId} value={entry.miniatureId}>
+                          {entry.chassis} ({entry.tonnage}t {entry.weightClass})
+                          {sourcePool === 'hangar' && entry.totalQty > 1
+                            ? ` • ${entry.remainingQty} ${tr('left', 'frei')}`
+                            : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Picked Rows */}
+                  {teamPins.length === 0 ? (
+                    <div className="text-xs text-slate-500 italic py-1">
+                      {tr(
+                        'No fixed picks — Matchmaker fills all slots automatically.',
+                        'Keine Vorab-Picks — Matchmaker füllt alle Slots automatisch.'
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {teamPins.map(({ pin, idx }) => {
+                        const poolEntry = pickPoolById.get(pin.miniatureId);
+                        const variants = poolEntry?.variants ?? [];
+                        const isExact = Boolean(pin.lockedVariantId);
+                        return (
+                          <div
+                            key={`${pin.miniatureId}-${idx}`}
+                            className="rounded-lg bg-cockpit-panel border border-cockpit-border p-2.5 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-xs sm:text-sm font-bold text-slate-100 truncate">
+                                  {pin.chassis}
+                                  {poolEntry && (
+                                    <span className="text-slate-400 font-normal ml-1.5">
+                                      ({poolEntry.tonnage}t {poolEntry.weightClass})
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {/* Any Variant (Auto) vs Exact Variant Toggle */}
+                                <div className="flex items-center bg-cockpit-bg p-0.5 rounded-lg border border-cockpit-border">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSetPrePickMode(idx, 'auto')}
+                                    className={`min-h-[34px] px-2 rounded-md text-[11px] font-bold transition-colors ${
+                                      !isExact
+                                        ? 'bg-emerald-500 text-slate-950'
+                                        : 'text-slate-400 hover:text-slate-200'
+                                    }`}
+                                  >
+                                    {tr('Any Variant (Auto)', 'Beliebig (Auto)')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSetPrePickMode(idx, 'exact')}
+                                    className={`min-h-[34px] px-2 rounded-md text-[11px] font-bold transition-colors ${
+                                      isExact
+                                        ? 'bg-amber-500 text-slate-950'
+                                        : 'text-slate-400 hover:text-slate-200'
+                                    }`}
+                                  >
+                                    {tr('Exact Variant', 'Exakte Variante')}
+                                  </button>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePrePick(idx)}
+                                  aria-label={tr(
+                                    `Remove ${pin.chassis}`,
+                                    `${pin.chassis} entfernen`
+                                  )}
+                                  className="min-w-[38px] min-h-[38px] rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 flex items-center justify-center"
+                                >
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {isExact && (
+                              <select
+                                value={pin.lockedVariantId ?? ''}
+                                onChange={(e) =>
+                                  handleSetPrePickVariant(idx, e.target.value)
+                                }
+                                aria-label={tr(
+                                  `Exact variant for ${pin.chassis}`,
+                                  `Exakte Variante für ${pin.chassis}`
+                                )}
+                                className="w-full min-h-[40px] px-2.5 rounded-lg bg-cockpit-bg border border-amber-400/50 text-xs text-amber-200"
+                              >
+                                {variants.length > 0 ? (
+                                  variants.map((v) => (
+                                    <option key={v.id} value={v.id}>
+                                      {v.fullName} ({v.bv2} BV • {v.year})
+                                    </option>
+                                  ))
+                                ) : (
+                                  <option value={pin.lockedVariantId ?? ''}>
+                                    {mechSummaryMap.get(pin.lockedVariantId ?? '')
+                                      ?.fullName ?? pin.lockedVariantId}
+                                  </option>
+                                )}
+                              </select>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Toggles & Pins Summary */}
+        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-3 pt-2 border-t border-cockpit-border/70">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+            {balanceMode === 'bv2' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAllowPilotSkillAdjustment((v) => !v)}
+                  className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold flex items-center gap-2 ${
+                    allowPilotSkillAdjustment
+                      ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                      : 'bg-cockpit-bg border-cockpit-border text-slate-400'
+                  }`}
+                >
+                  <Scale className="w-4 h-4 shrink-0" />
+                  <span>
+                    {tr(
+                      'Fine-tune Pilot Skills (around faction baseline)',
+                      'Piloten-Skills feinjustieren (um Fraktions-Standard)'
+                    )}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setBalanceWeightClasses((v) => !v)}
+                  className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold flex items-center gap-2 ${
+                    balanceWeightClasses
+                      ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                      : 'bg-cockpit-bg border-cockpit-border text-slate-400'
+                  }`}
+                >
+                  <Sliders className="w-4 h-4 shrink-0" />
+                  <span>
+                    {tr('Balance Weight Classes', 'Gewichtsklassen ausbalancieren')}
+                  </span>
+                </button>
+              </>
+            )}
 
             {sourcePool === 'hangar' && underConstructionMinis > 0 && (
               <button
@@ -1211,22 +1806,6 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
               </button>
             )}
           </div>
-
-          {pins.length > 0 && sourcePool === 'hangar' && (
-            <button
-              type="button"
-              onClick={() => setPins([])}
-              className="min-h-[44px] px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-1.5"
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span>
-                {tr(
-                  `${pins.length} Mech(s) locked • Unlock all`,
-                  `${pins.length} Mech(s) fixiert • Alle lösen`
-                )}
-              </span>
-            </button>
-          )}
         </div>
 
         {/* Big Generate Button */}
@@ -1263,8 +1842,24 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
             const totalBv = Math.max(1, matchup.teamABv2 + matchup.teamBBv2);
             const pctA = Math.round((matchup.teamABv2 / totalBv) * 100);
             const catLabel = getCatLabel(matchup.category ?? category);
+            const activeMode: BalanceMode = matchup.balanceMode ?? balanceMode;
+            const modeMeta = BALANCE_MODES.find((b) => b.id === activeMode);
+            const tonDiff = Math.abs(matchup.teamATonnage - matchup.teamBTonnage);
+            const exactMirror = isExactClassMirror(matchup.teamA, matchup.teamB);
             const diffBadgeColor =
-              matchup.bvDiffPercent <= 2.5
+              activeMode === 'tonnage'
+                ? tonDiff <= 10
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : tonDiff <= 25
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : 'bg-red-500/20 text-red-300 border-red-500/40'
+                : activeMode === 'weight-class'
+                ? exactMirror
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                : activeMode === 'random'
+                ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40'
+                : matchup.bvDiffPercent <= 2.5
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                 : matchup.bvDiffPercent <= 6
                 ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
@@ -1275,22 +1870,34 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                 key={matchup.id}
                 className="bg-cockpit-panel border border-cockpit-border rounded-xl p-4 flex flex-col justify-between gap-4 shadow-xl"
               >
-                {/* Header & BV2 Comparison Bar */}
+                {/* Header & Comparison Bar */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-sm font-extrabold uppercase tracking-wider text-slate-200">
                         {tr(`Option #${mIdx + 1}`, `Option #${mIdx + 1}`)}
                       </span>
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/40 text-cyan-200">
                         {catLabel}
                       </span>
+                      {modeMeta && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 text-emerald-200">
+                          {tr(modeMeta.labelEn, modeMeta.labelDe)}
+                        </span>
+                      )}
                     </div>
                     <span
                       className={`text-xs font-bold px-2.5 py-1 rounded-full border ${diffBadgeColor}`}
                     >
-                      Δ {matchup.bvDifference} BV2 (±
-                      {matchup.bvDiffPercent.toFixed(1)}%)
+                      {activeMode === 'tonnage'
+                        ? `Δ ${tonDiff}t`
+                        : activeMode === 'weight-class'
+                        ? exactMirror
+                          ? tr(`Exact Mirror ✓ (Δ ${tonDiff}t)`, `Exakter Spiegel ✓ (Δ ${tonDiff}t)`)
+                          : `Δ ${tonDiff}t`
+                        : activeMode === 'random'
+                        ? tr('Free Random', 'Freier Zufall')
+                        : `Δ ${matchup.bvDifference} BV2 (±${matchup.bvDiffPercent.toFixed(1)}%)`}
                     </span>
                   </div>
 
@@ -1299,16 +1906,24 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                     <div className="flex items-center justify-between text-xs font-bold">
                       <div className="text-amber-400">
                         TEAM A: {matchup.teamABv2.toLocaleString(numLocale)} BV2
-                        <span className="text-slate-400 font-normal ml-1">
+                        <span className="text-slate-300 font-semibold ml-1">
                           ({matchup.teamATonnage}t)
                         </span>
                       </div>
                       <div className="text-cyan-400 text-right">
                         TEAM B: {matchup.teamBBv2.toLocaleString(numLocale)} BV2
-                        <span className="text-slate-400 font-normal ml-1">
+                        <span className="text-slate-300 font-semibold ml-1">
                           ({matchup.teamBTonnage}t)
                         </span>
                       </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>{formatWeightClassSummary(matchup.teamA)}</span>
+                      <span>
+                        Δ {tonDiff}t • Δ {matchup.bvDifference} BV2
+                      </span>
+                      <span>{formatWeightClassSummary(matchup.teamB)}</span>
                     </div>
 
                     <div className="h-2.5 rounded-full overflow-hidden bg-slate-800 flex">
@@ -1411,41 +2026,39 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                     <span className="text-sm font-extrabold text-emerald-400">
                                       {unit.adjustedBv2} BV
                                     </span>
-                                    {sourcePool === 'hangar' && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          togglePinUnit(teamKey, unit)
-                                        }
-                                        title={
-                                          pinned
-                                            ? tr('Unlock unit', 'Fixierung aufheben')
-                                            : tr(
-                                                'Lock Mech for next roll',
-                                                'Mech für nächsten Wurf fixieren'
-                                              )
-                                        }
-                                        aria-label={
-                                          pinned
-                                            ? tr('Unlock unit', 'Fixierung aufheben')
-                                            : tr(
-                                                'Lock Mech for next roll',
-                                                'Mech für nächsten Wurf fixieren'
-                                              )
-                                        }
-                                        className={`min-w-[44px] min-h-[44px] rounded-lg border flex items-center justify-center transition-colors ${
-                                          pinned
-                                            ? 'bg-amber-500 text-slate-950 border-amber-300'
-                                            : 'bg-cockpit-bg text-slate-300 border-cockpit-border hover:border-amber-400/60'
-                                        }`}
-                                      >
-                                        {pinned ? (
-                                          <Lock className="w-4 h-4" />
-                                        ) : (
-                                          <Unlock className="w-4 h-4" />
-                                        )}
-                                      </button>
-                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        togglePinUnit(teamKey, unit)
+                                      }
+                                      title={
+                                        pinned
+                                          ? tr('Unlock unit', 'Fixierung aufheben')
+                                          : tr(
+                                              'Lock Mech for next roll',
+                                              'Mech für nächsten Wurf fixieren'
+                                            )
+                                      }
+                                      aria-label={
+                                        pinned
+                                          ? tr('Unlock unit', 'Fixierung aufheben')
+                                          : tr(
+                                              'Lock Mech for next roll',
+                                              'Mech für nächsten Wurf fixieren'
+                                            )
+                                      }
+                                      className={`min-w-[44px] min-h-[44px] rounded-lg border flex items-center justify-center transition-colors ${
+                                        pinned
+                                          ? 'bg-amber-500 text-slate-950 border-amber-300'
+                                          : 'bg-cockpit-bg text-slate-300 border-cockpit-border hover:border-amber-400/60'
+                                      }`}
+                                    >
+                                      {pinned ? (
+                                        <Lock className="w-4 h-4" />
+                                      ) : (
+                                        <Unlock className="w-4 h-4" />
+                                      )}
+                                    </button>
                                   </div>
                                 </div>
 

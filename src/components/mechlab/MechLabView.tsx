@@ -46,6 +46,7 @@ import {
   createBlankMechDraft,
   createMaxArmorForTonnage,
   createZeroArmor,
+  getAmmoBinWeight,
   getArmorWeight,
   getArmorZoneLabel,
   getEndoFerroSlotCounts,
@@ -542,8 +543,76 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
 
   return (
     <div className="flex flex-col gap-4 pb-10 text-slate-100">
-      {/* Top Sticky Live Stats Header */}
-      <div className="sticky top-0 z-20 bg-cockpit-panel/95 backdrop-blur border border-cockpit-border rounded-xl p-3 sm:p-4 shadow-lg">
+      {/* Compact Mobile Sticky Summary Bar (< lg) */}
+      <div className="sticky top-[56px] z-20 lg:hidden bg-cockpit-panel/95 backdrop-blur border border-cockpit-border rounded-xl px-3 py-1.5 shadow-lg">
+        <div className="min-h-[32px] flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0 truncate">
+            <span
+              className={`font-bold ${
+                validation.remainingTonnage < 0 ? 'text-red-400' : 'text-amber-400'
+              }`}
+            >
+              {validation.usedTonnage.toFixed(1)}/{validatedMech.tonnage}t
+            </span>
+            <span className="text-slate-500">•</span>
+            <span className="font-bold text-amber-300">
+              BV {bv2Details.total.toLocaleString(lang === 'de' ? 'de-DE' : 'en-US')}
+            </span>
+            <span className="text-slate-500">•</span>
+            {isValid ? (
+              <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>✓</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-red-400 font-semibold">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>⚠ {validation.errors.length}</span>
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowValidationDetails((prev) => !prev)}
+            className="min-h-[32px] px-2.5 py-1 rounded-lg bg-cockpit-card border border-cockpit-border text-cyan-300 font-semibold shrink-0"
+          >
+            {showValidationDetails
+              ? tr('Hide', 'Ausblenden')
+              : tr('Details', 'Details')}
+          </button>
+        </div>
+
+        {showValidationDetails && (
+          <div className="mt-2 pt-2 border-t border-cockpit-border max-h-48 overflow-y-auto space-y-1.5 text-xs">
+            {validation.errors.map((err, i) => (
+              <div key={`m-err-${i}`} className="flex items-start gap-1.5 text-red-300">
+                <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0 mt-0.5" />
+                <span>{err}</span>
+              </div>
+            ))}
+            {validation.warnings.map((warn, i) => (
+              <div key={`m-warn-${i}`} className="flex items-start gap-1.5 text-amber-300">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                <span>{warn}</span>
+              </div>
+            ))}
+            {isValid && validation.warnings.length === 0 && (
+              <div className="flex items-center gap-1.5 text-emerald-300">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>
+                  {tr(
+                    `All construction rules satisfied. Speed Factor: ${bv2Details.speedFactor.toFixed(2)}`,
+                    `Alle Konstruktionsregeln erfüllt. Speed-Faktor: ${bv2Details.speedFactor.toFixed(2)}`
+                  )}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Full Live Stats Header (non-sticky on mobile, sticky on lg+) */}
+      <div className="lg:sticky lg:top-[64px] lg:z-20 bg-cockpit-panel/95 backdrop-blur border border-cockpit-border rounded-xl p-3 sm:p-4 shadow-lg">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Identity & Save Controls */}
           <div className="flex items-center gap-2.5 min-w-0">
@@ -964,25 +1033,34 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                 )}{' '}
                 t + Gyro {getGyroWeight(validatedMech.engineRating).toFixed(1)} t)
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                {(['Standard', 'XL'] as EngineType[]).map((et) => (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {(['Standard', 'XL', 'Light', 'Compact', 'XXL'] as EngineType[]).map((et) => (
                   <button
                     key={et}
                     type="button"
                     onClick={() =>
                       updateDraft((prev) => ({ ...prev, engineType: et }))
                     }
-                    className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors ${
+                    className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
                       validatedMech.engineType === et
                         ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
                         : 'bg-cockpit-card border-cockpit-border text-slate-300 hover:bg-slate-800'
                     }`}
                   >
                     {et === 'Standard'
-                      ? 'Standard Fusion'
+                      ? tr('Standard Fusion', 'Standard Fusion')
+                      : et === 'XL'
+                      ? tr(
+                          `XL (${validatedMech.techBase === 'Clan' ? '2' : '3'} ST)`,
+                          `XL (${validatedMech.techBase === 'Clan' ? '2' : '3'} ST)`
+                        )
+                      : et === 'Light'
+                      ? tr('Light (2 ST)', 'Leicht (2 ST)')
+                      : et === 'Compact'
+                      ? tr('Compact (3 CT)', 'Kompakt (3 CT)')
                       : tr(
-                          `XL Fusion (${validatedMech.techBase === 'Clan' ? '2' : '3'} Side Torso Slots)`,
-                          `XL Fusion (${validatedMech.techBase === 'Clan' ? '2' : '3'} Seitentorso-Slots)`
+                          `XXL (${validatedMech.techBase === 'Clan' ? '4' : '6'} ST)`,
+                          `XXL (${validatedMech.techBase === 'Clan' ? '4' : '6'} ST)`
                         )}
                   </button>
                 ))}
@@ -1162,27 +1240,33 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                 t)
               </label>
               <div className="grid grid-cols-2 gap-2">
-                {(['Standard', 'Endo Steel'] as StructureType[]).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() =>
-                      updateDraft((prev) => ({ ...prev, structureType: st }))
-                    }
-                    className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
-                      validatedMech.structureType === st
-                        ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                        : 'bg-cockpit-card border-cockpit-border text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    {st === 'Standard'
-                      ? tr('Standard (0 Slots)', 'Standard (0 Slots)')
-                      : tr(
-                          `Endo Steel (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`,
-                          `Endo-Stahl (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`
-                        )}
-                  </button>
-                ))}
+                {(['Standard', 'Endo Steel', 'Composite', 'Reinforced'] as StructureType[]).map(
+                  (st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() =>
+                        updateDraft((prev) => ({ ...prev, structureType: st }))
+                      }
+                      className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                        validatedMech.structureType === st
+                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                          : 'bg-cockpit-card border-cockpit-border text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      {st === 'Standard'
+                        ? tr('Standard (0 Slots)', 'Standard (0 Slots)')
+                        : st === 'Endo Steel'
+                        ? tr(
+                            `Endo Steel (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`,
+                            `Endo-Stahl (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`
+                          )
+                        : st === 'Composite'
+                        ? tr('Composite (0.5× wt)', 'Komposit (0,5× Gew.)')
+                        : tr('Reinforced (2× wt)', 'Verstärkt (2× Gew.)')}
+                    </button>
+                  )
+                )}
               </div>
             </div>
 
@@ -1198,14 +1282,22 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                 t)
               </label>
               <div className="grid grid-cols-2 gap-2">
-                {(['Standard', 'Ferro-Fibrous'] as ArmorType[]).map((at) => (
+                {(
+                  [
+                    'Standard',
+                    'Ferro-Fibrous',
+                    'Light Ferro-Fibrous',
+                    'Heavy Ferro-Fibrous',
+                    'Stealth'
+                  ] as ArmorType[]
+                ).map((at) => (
                   <button
                     key={at}
                     type="button"
                     onClick={() =>
                       updateDraft((prev) => ({ ...prev, armorType: at }))
                     }
-                    className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                    className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
                       validatedMech.armorType === at
                         ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
                         : 'bg-cockpit-card border-cockpit-border text-slate-300 hover:bg-slate-800'
@@ -1213,10 +1305,16 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                   >
                     {at === 'Standard'
                       ? tr('Standard (16 pts/t)', 'Standard (16 Pkt/t)')
-                      : tr(
+                      : at === 'Ferro-Fibrous'
+                      ? tr(
                           `Ferro-Fibrous (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`,
                           `Ferro-Faser (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`
-                        )}
+                        )
+                      : at === 'Light Ferro-Fibrous'
+                      ? tr('Light Ferro (7 Slots)', 'Leicht Ferro (7 Slots)')
+                      : at === 'Heavy Ferro-Fibrous'
+                      ? tr('Heavy Ferro (21 Slots)', 'Schwer Ferro (21 Slots)')
+                      : tr('Stealth (12 Slots)', 'Stealth (12 Slots)')}
                   </button>
                 ))}
               </div>
@@ -1937,7 +2035,8 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5">
-                          1.0t • 1 Slot • {bin.shotsMax} {tr('Shots', 'Schuss')}
+                          {getAmmoBinWeight(bin).toFixed(1)}t • 1 Slot • {bin.shotsMax}{' '}
+                          {tr('Shots', 'Schuss')}
                         </div>
                       </div>
                       <button

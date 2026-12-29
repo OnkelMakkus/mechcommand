@@ -4,14 +4,20 @@ import {
   adjustAmmo,
   applyDamage,
   commitEndPhase,
+  commitEndPhaseAll,
   createCombatMech,
   deriveCombatStats,
   dismissCritAlert,
+  getMovementTmm,
   repairZone,
   setMovement,
   setOtherHeat,
   setPilotHits,
   toggleCritHit,
+  toggleMoved,
+  toggleNoFire,
+  togglePhysical,
+  toggleTurnDone,
   toggleWeaponFired,
   undoCombatStep
 } from '../combatEngine';
@@ -294,5 +300,113 @@ describe('Combat engine', () => {
     expect(state.pilot.conscious).toBe(false);
     expect(deriveCombatStats(state).consciousnessTarget).toBeNull();
     expect(deriveCombatStats(state).isDestroyed).toBe(true);
+  });
+
+  it('tracks per-turn action flags (Moved, Fired, No Fire, Physical, Turn Done) and resets on commitEndPhase', () => {
+    const mech = parseMtf(SAMPLE_MECH_MTF);
+    let state = createCombatMech(mech, 'A');
+
+    expect(state.hasMoved).toBe(false);
+    expect(state.hasFired).toBe(false);
+    expect(state.noFireThisTurn).toBe(false);
+    expect(state.hasPhysical).toBe(false);
+    expect(state.turnDone).toBe(false);
+
+    // setMovement('run') auto-sets hasMoved: true
+    state = setMovement(state, 'run');
+    expect(state.movementMode).toBe('run');
+    expect(state.hasMoved).toBe(true);
+
+    // toggleMoved can manually toggle moved status
+    state = toggleMoved(state);
+    expect(state.hasMoved).toBe(false);
+    state = toggleMoved(state);
+    expect(state.hasMoved).toBe(true);
+
+    // toggleNoFire marks holding fire
+    state = toggleNoFire(state);
+    expect(state.noFireThisTurn).toBe(true);
+    expect(state.hasFired).toBe(false);
+
+    // toggleWeaponFired auto-sets hasFired: true and clears noFireThisTurn
+    const w0 = mech.weapons[0].id;
+    state = toggleWeaponFired(state, w0);
+    expect(state.firedWeaponIds).toEqual([w0]);
+    expect(state.hasFired).toBe(true);
+    expect(state.noFireThisTurn).toBe(false);
+
+    // Turning toggleNoFire back ON clears firedWeaponIds and sets hasFired: false
+    state = toggleNoFire(state);
+    expect(state.noFireThisTurn).toBe(true);
+    expect(state.firedWeaponIds).toEqual([]);
+    expect(state.hasFired).toBe(false);
+
+    // Fire again, plus physical and turnDone
+    state = toggleWeaponFired(state, w0);
+    state = togglePhysical(state);
+    state = toggleTurnDone(state);
+    expect(state.hasFired).toBe(true);
+    expect(state.hasPhysical).toBe(true);
+    expect(state.turnDone).toBe(true);
+
+    // TMM helper check (WHM-6R walk 4, run 6 -> walk=+1, run=+2, still=+0, jump 4=+2)
+    expect(getMovementTmm('still', 0, 4, 6)).toBe(0);
+    expect(getMovementTmm('walk', 0, 4, 6)).toBe(1);
+    expect(getMovementTmm('run', 0, 4, 6)).toBe(2);
+    expect(getMovementTmm('jump', 4, 4, 6)).toBe(2);
+
+    // commitEndPhase resets all per-turn action flags cleanly
+    const nextTurn = commitEndPhase(state);
+    expect(nextTurn.turn).toBe(2);
+    expect(nextTurn.hasMoved).toBe(false);
+    expect(nextTurn.hasFired).toBe(false);
+    expect(nextTurn.noFireThisTurn).toBe(false);
+    expect(nextTurn.hasPhysical).toBe(false);
+    expect(nextTurn.turnDone).toBe(false);
+
+    // Undo restores flags from prior turn
+    const undone = undoCombatStep(nextTurn);
+    expect(undone.turn).toBe(1);
+    expect(undone.hasMoved).toBe(true);
+    expect(undone.hasFired).toBe(true);
+    expect(undone.hasPhysical).toBe(true);
+    expect(undone.turnDone).toBe(true);
+  });
+
+  it('commitEndPhaseAll advances all non-destroyed mechs cleanly while leaving destroyed mechs untouched', () => {
+    const mech = parseMtf(SAMPLE_MECH_MTF);
+    let m1 = createCombatMech(mech, 'A');
+    let m2 = createCombatMech(mech, 'B');
+    let mDead = createCombatMech(mech, 'B');
+
+    m1 = setMovement(m1, 'walk');
+    m1 = toggleWeaponFired(m1, mech.weapons[0].id); // 10 heat + 1 walk = 11 - 18 = 0
+    m1 = toggleTurnDone(m1);
+
+    m2 = setMovement(m2, 'run');
+    m2 = toggleWeaponFired(m2, mech.weapons[0].id); // 10
+    m2 = toggleWeaponFired(m2, mech.weapons[1].id); // +10 + 2 run = 22 - 18 = 4 heat
+    m2 = togglePhysical(m2);
+
+    // Destroy mDead via 6 pilot hits
+    mDead = setPilotHits(mDead, 6);
+    expect(deriveCombatStats(mDead).isDestroyed).toBe(true);
+
+    const advanced = commitEndPhaseAll([m1, m2, mDead]);
+    expect(advanced).toHaveLength(3);
+
+    expect(advanced[0].turn).toBe(2);
+    expect(advanced[0].hasMoved).toBe(false);
+    expect(advanced[0].hasFired).toBe(false);
+    expect(advanced[0].turnDone).toBe(false);
+
+    expect(advanced[1].turn).toBe(2);
+    expect(advanced[1].heat).toBe(4);
+    expect(advanced[1].hasMoved).toBe(false);
+    expect(advanced[1].hasPhysical).toBe(false);
+
+    // Destroyed mech was not advanced
+    expect(advanced[2].turn).toBe(1);
+    expect(advanced[2]).toBe(mDead);
   });
 });

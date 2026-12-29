@@ -63,7 +63,7 @@ import {
   syncUserCloudData,
   type AuthUserSummary
 } from './services/userSync';
-import { createCombatMech } from './engine/combatEngine';
+import { commitEndPhaseAll, createCombatMech } from './engine/combatEngine';
 import { exportMtf, parseMtf } from './engine/mtf';
 import { exportMul, parseMul } from './engine/mul';
 import { CombatView } from './components/combat/CombatView';
@@ -422,6 +422,18 @@ export default function App() {
     },
     [combatMechs, commitCombatChange]
   );
+
+  const handleCommitEndPhaseAll = useCallback(() => {
+    if (combatMechs.length === 0) return;
+    const next = commitEndPhaseAll(combatMechs);
+    commitCombatChange(next);
+    showToast(
+      tr(
+        'End Phase committed for all active mechs — Next Turn!',
+        'End Phase für alle aktiven Mechs abgeschlossen — Nächste Runde!'
+      )
+    );
+  }, [combatMechs, commitCombatChange, showToast, tr]);
 
   const handleRemoveMech = useCallback(
     (instanceId: string) => {
@@ -1192,6 +1204,7 @@ export default function App() {
             activeMechId={activeMechId}
             onSelectMech={setActiveMechId}
             onUpdateMech={handleUpdateMech}
+            onCommitEndPhaseAll={handleCommitEndPhaseAll}
             onRemoveMech={handleRemoveMech}
             onOpenAddMech={() => setActiveTab('browser')}
             onOpenShare={() => setShareOpen(true)}

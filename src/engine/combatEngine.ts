@@ -129,7 +129,12 @@ function extractSnapshot(state: CombatMechState): CombatSnapshot {
     firedWeaponIds: [...state.firedWeaponIds],
     otherHeat: state.otherHeat,
     pilot: { ...state.pilot },
-    turn: state.turn
+    turn: state.turn,
+    hasMoved: state.hasMoved ?? false,
+    hasFired: state.hasFired ?? false,
+    noFireThisTurn: state.noFireThisTurn ?? false,
+    hasPhysical: state.hasPhysical ?? false,
+    turnDone: state.turnDone ?? false
   };
 }
 
@@ -188,6 +193,11 @@ export function createCombatMech(
     otherHeat: 0,
     pilot: pilotState,
     turn: 1,
+    hasMoved: false,
+    hasFired: false,
+    noFireThisTurn: false,
+    hasPhysical: false,
+    turnDone: false,
     undoStack: []
   };
 }
@@ -656,13 +666,15 @@ export function toggleWeaponFired(
   if (!exists) return state;
 
   const alreadyFired = state.firedWeaponIds.includes(weaponId);
-  const firedWeaponIds = alreadyFired
+  const nextFired = alreadyFired
     ? state.firedWeaponIds.filter((id) => id !== weaponId)
     : [...state.firedWeaponIds, weaponId];
 
   return {
     ...state,
-    firedWeaponIds,
+    firedWeaponIds: nextFired,
+    hasFired: nextFired.length > 0,
+    noFireThisTurn: nextFired.length > 0 ? false : (state.noFireThisTurn ?? false),
     undoStack: pushUndo(state)
   };
 }
@@ -681,8 +693,79 @@ export function setMovement(
     ...state,
     movementMode: mode,
     jumpHexes: nextJump,
+    hasMoved: mode !== 'still' ? true : true,
     undoStack: pushUndo(state)
   };
+}
+
+export function toggleMoved(state: CombatMechState): CombatMechState {
+  return {
+    ...state,
+    hasMoved: !Boolean(state.hasMoved),
+    undoStack: pushUndo(state)
+  };
+}
+
+export function toggleNoFire(state: CombatMechState): CombatMechState {
+  const nextNoFire = !Boolean(state.noFireThisTurn);
+  return {
+    ...state,
+    noFireThisTurn: nextNoFire,
+    firedWeaponIds: nextNoFire ? [] : state.firedWeaponIds,
+    hasFired: nextNoFire ? false : Boolean(state.hasFired),
+    undoStack: pushUndo(state)
+  };
+}
+
+export function togglePhysical(state: CombatMechState): CombatMechState {
+  return {
+    ...state,
+    hasPhysical: !Boolean(state.hasPhysical),
+    undoStack: pushUndo(state)
+  };
+}
+
+export function toggleTurnDone(state: CombatMechState): CombatMechState {
+  return {
+    ...state,
+    turnDone: !Boolean(state.turnDone),
+    undoStack: pushUndo(state)
+  };
+}
+
+/**
+ * Official Classic BattleTech Target Movement Modifier (TMM) helper based on max hexes moved.
+ * 0-2 hexes: +0, 3-4: +1, 5-6: +2, 7-9: +3, 10-17: +4, 18-24: +5, 25+: +6.
+ * Jumping adds an extra +1 TMM.
+ */
+export function getMovementTmm(
+  mode: MovementMode,
+  jumpHexes: number,
+  effectiveWalk: number,
+  effectiveRun: number
+): number {
+  if (mode === 'still') return 0;
+
+  const hexes =
+    mode === 'walk'
+      ? Math.max(0, effectiveWalk)
+      : mode === 'run'
+        ? Math.max(0, effectiveRun)
+        : Math.max(0, jumpHexes);
+
+  let tmm = 0;
+  if (hexes >= 25) tmm = 6;
+  else if (hexes >= 18) tmm = 5;
+  else if (hexes >= 10) tmm = 4;
+  else if (hexes >= 7) tmm = 3;
+  else if (hexes >= 5) tmm = 2;
+  else if (hexes >= 3) tmm = 1;
+
+  if (mode === 'jump' && hexes > 0) {
+    tmm += 1;
+  }
+
+  return tmm;
 }
 
 export function setOtherHeat(state: CombatMechState, otherHeat: number): CombatMechState {
@@ -821,9 +904,24 @@ export function commitEndPhase(state: CombatMechState): CombatMechState {
     firedWeaponIds: [],
     otherHeat: 0,
     turn: state.turn + 1,
+    hasMoved: false,
+    hasFired: false,
+    noFireThisTurn: false,
+    hasPhysical: false,
+    turnDone: false,
     lastTurnSummary,
     undoStack
   };
+}
+
+export function commitEndPhaseAll(mechs: CombatMechState[]): CombatMechState[] {
+  return mechs.map((mech) => {
+    const stats = deriveCombatStats(mech);
+    if (stats.isDestroyed) {
+      return mech;
+    }
+    return commitEndPhase(mech);
+  });
 }
 
 export function undoCombatStep(state: CombatMechState): CombatMechState {

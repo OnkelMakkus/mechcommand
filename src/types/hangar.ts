@@ -10,6 +10,8 @@ export type TacticalCategory =
   | 'is-vs-clan'
   | 'solaris';
 
+export type BalanceMode = 'bv2' | 'tonnage' | 'weight-class' | 'random';
+
 export interface EraYearPreset {
   id: string;
   label: string;
@@ -78,6 +80,10 @@ export interface MatchmakerConfig {
   sourcePool?: 'hangar' | 'catalog';
   /** Exclude hangar miniatures flagged as underConstruction (default: true) */
   excludeUnderConstruction?: boolean;
+  /** Balancing mode: BV2 (default), Tonnage, Weight-Class Mirror, or Free Random */
+  balanceMode?: BalanceMode;
+  /** Target tonnage per side when balanceMode === 'tonnage' (0 or undefined = auto from picks/pool) */
+  targetTonnage?: number;
 }
 
 export interface MatchedUnit {
@@ -108,4 +114,5 @@ export interface MatchupResult {
   teamBTonnage: number;
   warnings: string[];
   category?: TacticalCategory;
+  balanceMode?: BalanceMode;
 }
