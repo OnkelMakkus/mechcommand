@@ -183,6 +183,8 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
     useState<boolean>(true);
   const [balanceWeightClasses, setBalanceWeightClasses] =
     useState<boolean>(true);
+  const [excludeUnderConstruction, setExcludeUnderConstruction] =
+    useState<boolean>(true);
   const [pins, setPins] = useState<MatchmakerSlotPin[]>([]);
 
   const [matchups, setMatchups] = useState<MatchupResult[]>([]);
@@ -194,6 +196,19 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
     () => hangar.reduce((sum, m) => sum + Math.max(0, m.quantity), 0),
     [hangar]
   );
+
+  const underConstructionMinis = useMemo(
+    () =>
+      hangar.reduce(
+        (sum, m) => sum + (m.underConstruction ? Math.max(0, m.quantity) : 0),
+        0
+      ),
+    [hangar]
+  );
+
+  const activePhysicalMinis = excludeUnderConstruction
+    ? totalPhysicalMinis - underConstructionMinis
+    : totalPhysicalMinis;
 
   // Build quick lookup map for variant swapping (catalog + customMechs)
   const mechSummaryMap = useMemo(() => {
@@ -282,9 +297,9 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
   const handleGenerate = () => {
     setGenerationError(null);
     const needed = teamASize + teamBSize;
-    if (sourcePool === 'hangar' && totalPhysicalMinis < needed) {
+    if (sourcePool === 'hangar' && activePhysicalMinis < needed) {
       setGenerationError(
-        `Für eine ${teamASize}v${teamBSize}-Aufstellung aus deinem Hangar werden mindestens ${needed} physische Miniaturen benötigt (aktuell: ${totalPhysicalMinis}). Wechsle auf „Gesamtkatalog“ oder ergänze deinen Hangar.`
+        `Für eine ${teamASize}v${teamBSize}-Aufstellung aus deinem Hangar werden mindestens ${needed} einsatzbereite Miniaturen benötigt (aktuell: ${activePhysicalMinis}${underConstructionMinis > 0 && excludeUnderConstruction ? `, ${underConstructionMinis} in Werft/Under Construction ausgeblendet` : ''}). Aktiviere „Werft-Minis zulassen“ oder wechsle auf „Gesamtkatalog“.`
       );
       return;
     }
@@ -303,7 +318,8 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
       yearMax,
       includeEarlierYears,
       category,
-      sourcePool
+      sourcePool,
+      excludeUnderConstruction
     };
 
     try {
@@ -1007,6 +1023,25 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
               <Sliders className="w-4 h-4 shrink-0" />
               <span>Gewichtsklassen ausbalancieren</span>
             </button>
+
+            {sourcePool === 'hangar' && underConstructionMinis > 0 && (
+              <button
+                type="button"
+                onClick={() => setExcludeUnderConstruction((v) => !v)}
+                className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold flex items-center gap-2 ${
+                  excludeUnderConstruction
+                    ? 'bg-amber-500/20 border-amber-400/70 text-amber-300'
+                    : 'bg-cockpit-bg border-cockpit-border text-slate-300'
+                }`}
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  {excludeUnderConstruction
+                    ? `Under Construction ausblenden (${underConstructionMinis} N/A)`
+                    : `Auch Under Construction nutzen (${underConstructionMinis})`}
+                </span>
+              </button>
+            )}
           </div>
 
           {pins.length > 0 && sourcePool === 'hangar' && (
@@ -1163,7 +1198,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                             return (
                               <div
                                 key={`${teamKey}-${unit.miniatureId}-${uIdx}`}
-                                className={`rounded-lg border p-2.5 space-y-2 ${
+                                className={`rounded-lg border p-2.5 space-y-2 overflow-hidden min-w-0 ${
                                   pinned
                                     ? 'bg-amber-500/10 border-amber-400/70'
                                     : 'bg-cockpit-card border-cockpit-border'
@@ -1230,8 +1265,8 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                   </div>
                                 </div>
 
-                                {/* Live Variant Dropdown + Pilot G/P Adjuster */}
-                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                {/* Live Variant Dropdown + Pilot G/P Adjuster (stacked so 3-col cards never overflow) */}
+                                <div className="flex flex-col gap-1.5 min-w-0">
                                   <select
                                     value={unit.mechId}
                                     onChange={(e) =>
@@ -1243,7 +1278,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                       )
                                     }
                                     aria-label={`Variante für ${unit.chassis}`}
-                                    className="flex-1 min-h-[44px] px-2.5 rounded-lg bg-cockpit-bg border border-cockpit-border text-xs text-slate-100 focus:outline-none focus:border-cyan-400"
+                                    className="w-full min-w-0 min-h-[42px] px-2.5 rounded-lg bg-cockpit-bg border border-cockpit-border text-xs text-slate-100 focus:outline-none focus:border-cyan-400 truncate"
                                   >
                                     {variants.map((v) => (
                                       <option key={v.id} value={v.id}>
@@ -1253,9 +1288,9 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                   </select>
 
                                   {/* Gunnery / Piloting Quick Adjusters */}
-                                  <div className="flex items-center justify-between gap-1 bg-cockpit-bg border border-cockpit-border rounded-lg px-2 py-0.5 shrink-0">
+                                  <div className="flex items-center justify-around gap-1 bg-cockpit-bg border border-cockpit-border rounded-lg px-2 py-0.5">
                                     <div className="flex items-center gap-0.5">
-                                      <span className="text-[11px] font-bold text-amber-400 mr-0.5">
+                                      <span className="text-[11px] font-bold text-amber-400 mr-1">
                                         G
                                       </span>
                                       <button
@@ -1269,11 +1304,11 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                             -1
                                           )
                                         }
-                                        className="min-w-[40px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white"
+                                        className="min-w-[38px] min-h-[40px] flex items-center justify-center text-slate-300 hover:text-white"
                                       >
                                         <Minus className="w-3.5 h-3.5" />
                                       </button>
-                                      <span className="w-4 text-center text-xs font-bold">
+                                      <span className="w-5 text-center text-xs font-bold font-mono">
                                         {unit.gunnery}
                                       </span>
                                       <button
@@ -1287,7 +1322,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                             1
                                           )
                                         }
-                                        className="min-w-[40px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white"
+                                        className="min-w-[38px] min-h-[40px] flex items-center justify-center text-slate-300 hover:text-white"
                                       >
                                         <Plus className="w-3.5 h-3.5" />
                                       </button>
@@ -1296,7 +1331,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                     <span className="text-slate-600">/</span>
 
                                     <div className="flex items-center gap-0.5">
-                                      <span className="text-[11px] font-bold text-cyan-400 mr-0.5">
+                                      <span className="text-[11px] font-bold text-cyan-400 mr-1">
                                         P
                                       </span>
                                       <button
@@ -1310,11 +1345,11 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                             -1
                                           )
                                         }
-                                        className="min-w-[40px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white"
+                                        className="min-w-[38px] min-h-[40px] flex items-center justify-center text-slate-300 hover:text-white"
                                       >
                                         <Minus className="w-3.5 h-3.5" />
                                       </button>
-                                      <span className="w-4 text-center text-xs font-bold">
+                                      <span className="w-5 text-center text-xs font-bold font-mono">
                                         {unit.piloting}
                                       </span>
                                       <button
@@ -1328,7 +1363,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                             1
                                           )
                                         }
-                                        className="min-w-[40px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white"
+                                        className="min-w-[38px] min-h-[40px] flex items-center justify-center text-slate-300 hover:text-white"
                                       >
                                         <Plus className="w-3.5 h-3.5" />
                                       </button>

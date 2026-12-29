@@ -1094,12 +1094,12 @@ export default function App() {
             {uiTheme === 'crt80s' && (
               <button
                 onClick={handleToggleScanlines}
-                className={`hidden sm:flex items-center justify-center px-2 py-2 min-h-[42px] min-w-[40px] rounded-lg border text-xs font-mono transition ${
+                className={`flex items-center justify-center px-2 py-2 min-h-[42px] min-w-[40px] rounded-lg border text-xs font-mono transition ${
                   scanlines
                     ? 'bg-cockpit-accent/15 border-cockpit-accent/50 text-cockpit-accent'
                     : 'bg-cockpit-card border-cockpit-border text-slate-400'
                 }`}
-                title="CRT-Scanlines umschalten"
+                title={scanlines ? 'CRT-Scanlines ausschalten' : 'CRT-Scanlines einschalten'}
               >
                 <Sparkles className="w-4 h-4" />
               </button>

@@ -237,7 +237,7 @@ export function parseHangarImportText(
     const colPack = findCol(/forcepack|pack|box_name|quelle|source/);
     const colBoxVar = findCol(/box_variante|variante|variant|model/);
     const colRecVar = findCol(/empfohlen|recommended/);
-    const colPaint = findCol(/bemal|paint/);
+    const colPaint = findCol(/bemal|paint|status/);
     const colNotes = findCol(/hinweis|note|kommentar/);
 
     for (let i = 1; i < rawLines.length; i++) {
@@ -269,6 +269,11 @@ export function parseHangarImportText(
       if (extraNotes) noteParts.push(extraNotes);
 
       const notes = noteParts.length > 0 ? noteParts.join(' • ') : undefined;
+      const statusText = `${paint ?? ''} ${extraNotes ?? ''}`.toLowerCase();
+      const underConstruction =
+        /\b(unbemalt|unpainted|under construction|werft|n\/a|wip|in box)\b/.test(
+          statusText
+        );
 
       const miniature: PhysicalMiniature = {
         id: makeImportId(resolved.chassis, i),
@@ -276,7 +281,8 @@ export function parseHangarImportText(
         quantity,
         allowAnyVariant: true,
         packSource,
-        notes
+        notes,
+        ...(underConstruction ? { underConstruction: true } : {})
       };
 
       items.push({
@@ -406,7 +412,7 @@ function escapeCsvCell(value: string | number | undefined): string {
 
 /** Exports the user's current Hangar back to clean UTF-8 CSV. */
 export function exportHangarCsv(hangar: PhysicalMiniature[]): string {
-  const header = 'Nr,Mech,Anzahl,ForcePack,Exakte_Variante,Alle_Varianten,Hinweise';
+  const header = 'Nr,Mech,Anzahl,ForcePack,Exakte_Variante,Alle_Varianten,Status,Hinweise';
   const rows = hangar.map((m, idx) =>
     [
       idx + 1,
@@ -415,6 +421,7 @@ export function exportHangarCsv(hangar: PhysicalMiniature[]): string {
       escapeCsvCell(m.packSource),
       escapeCsvCell(m.exactModel),
       m.allowAnyVariant ? 'Ja' : 'Nein',
+      m.underConstruction ? 'Under Construction' : 'Einsatzbereit',
       escapeCsvCell(m.notes)
     ].join(',')
   );

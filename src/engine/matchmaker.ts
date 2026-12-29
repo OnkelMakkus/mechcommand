@@ -589,7 +589,9 @@ export function generateBalancedMatchups(
       effectiveTechBases
     );
   } else {
+    const excludeUnderConstruction = config.excludeUnderConstruction !== false;
     for (const mini of hangar) {
+      if (excludeUnderConstruction && mini.underConstruction) continue;
       const qty = Math.max(0, Math.floor(mini.quantity));
       if (qty <= 0) continue;
 

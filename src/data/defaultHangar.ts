@@ -35,7 +35,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Inner Sphere Recon Lance',
-    notes: 'Box: Standard (z. B. OTT-7J) • Unbemalt • Noch offen / unbemalt'
+    notes: 'Box: Standard (z. B. OTT-7J) • Unbemalt • Noch offen / unbemalt',
+    underConstruction: true
   },
   {
     id: 'my-mini-05-locust-iic',
@@ -51,7 +52,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Clan Cavalry Star',
-    notes: 'Empfohlen: Jenner IIC (Standard) • Unbemalt • 0 A-Pods'
+    notes: 'Empfohlen: Jenner IIC (Standard) • Unbemalt • 0 A-Pods',
+    underConstruction: true
   },
   {
     id: 'my-mini-07-griffin-iic',
@@ -75,7 +77,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Clan Cavalry Star',
-    notes: 'Alias: Viper (Clan) • Empfohlen: Black Python (Standard) / 2 • Unbemalt • Variante 2 ohne MGs'
+    notes: 'Alias: Viper (Clan) • Empfohlen: Black Python (Standard) / 2 • Unbemalt • Variante 2 ohne MGs',
+    underConstruction: true
   },
   {
     id: 'my-mini-10-atlas',
@@ -163,7 +166,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'House Davion Cavalry Lance',
-    notes: 'Box: CH11-NG • Unbemalt (in Box)'
+    notes: 'Box: CH11-NG • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-21-hellspawn',
@@ -171,7 +175,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'House Davion Cavalry Lance',
-    notes: 'Box: Standard • Unbemalt (in Box)'
+    notes: 'Box: Standard • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-22-enforcer',
@@ -179,7 +184,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'House Davion Cavalry Lance',
-    notes: 'Box: ENF-5R • Unbemalt (in Box)'
+    notes: 'Box: ENF-5R • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-23-legionnaire',
@@ -187,7 +193,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'House Davion Cavalry Lance',
-    notes: 'Box: LGN-2D / LGN-2K • Unbemalt (in Box)'
+    notes: 'Box: LGN-2D / LGN-2K • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-24-firebee',
@@ -195,7 +202,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Proliferation Cycle',
-    notes: 'Box: Primitive • Empfohlen: FRB-3E (Jihad) / FRB-2E (3025) • Unbemalt (in Box)'
+    notes: 'Box: Primitive • Empfohlen: FRB-3E (Jihad) / FRB-2E (3025) • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-25-icarus-ii',
@@ -203,7 +211,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Proliferation Cycle',
-    notes: 'Box: Primitive (ICR-1S) • Empfohlen: ICR-2S (LB 10-X AC & XL) • Unbemalt (in Box)'
+    notes: 'Box: Primitive (ICR-1S) • Empfohlen: ICR-2S (LB 10-X AC & XL) • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-26-coyotl',
@@ -211,7 +220,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Proliferation Cycle',
-    notes: 'Box: Clan-OmniMech (Prime) • Empfohlen: Prime / A / B / C / D / E • Unbemalt (in Box)'
+    notes: 'Box: Clan-OmniMech (Prime) • Empfohlen: Prime / A / B / C / D / E • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-27-gladiator-is',
@@ -219,7 +229,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Proliferation Cycle',
-    notes: 'IS 55t GLD (nicht Clan Executioner!) • Empfohlen: GLD-4R / GLD-3R • Unbemalt (in Box)'
+    notes: 'IS 55t GLD (nicht Clan Executioner!) • Empfohlen: GLD-4R / GLD-3R • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-28-battleaxe',
@@ -227,7 +238,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Proliferation Cycle',
-    notes: 'Box: BKX-7K / BKX-8D • Empfohlen: BKX-8D (3x MML-7) • Unbemalt (in Box)'
+    notes: 'Box: BKX-7K / BKX-8D • Empfohlen: BKX-8D (3x MML-7) • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-29-ymir',
@@ -235,7 +247,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Proliferation Cycle',
-    notes: 'Box: Primitive • Empfohlen: BWP-3A (DHS + Artemis IV) • Unbemalt (in Box)'
+    notes: 'Box: Primitive • Empfohlen: BWP-3A (DHS + Artemis IV) • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-30-mackie',
@@ -243,7 +256,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Proliferation Cycle',
-    notes: 'Box: Primitive (MSK-6S) • Empfohlen: MSK-9H / MSK-8B • Unbemalt (in Box)'
+    notes: 'Box: Primitive (MSK-6S) • Empfohlen: MSK-9H / MSK-8B • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-31-mist-lynx',
@@ -251,7 +265,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Clan Command Star',
-    notes: 'Alias: Koshi • OmniMech (Konfig nach Wahl) • Unbemalt (in Box)'
+    notes: 'Alias: Koshi • OmniMech (Konfig nach Wahl) • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-32-shadow-cat',
@@ -259,7 +274,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Clan Command Star',
-    notes: 'OmniMech (Konfig nach Wahl) • Unbemalt (in Box)'
+    notes: 'OmniMech (Konfig nach Wahl) • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-33-stormcrow',
@@ -267,7 +283,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Clan Command Star',
-    notes: 'Alias: Ryoken • OmniMech (Konfig nach Wahl) • Unbemalt (in Box)'
+    notes: 'Alias: Ryoken • OmniMech (Konfig nach Wahl) • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-34-summoner',
@@ -275,7 +292,8 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Clan Command Star',
-    notes: 'Alias: Thor • OmniMech (Konfig nach Wahl) • Unbemalt (in Box)'
+    notes: 'Alias: Thor • OmniMech (Konfig nach Wahl) • Unbemalt (in Box)',
+    underConstruction: true
   },
   {
     id: 'my-mini-35-dire-wolf',
@@ -283,6 +301,7 @@ export const DEFAULT_HANGAR_MINIATURES: PhysicalMiniature[] = [
     quantity: 1,
     allowAnyVariant: true,
     packSource: 'Clan Command Star',
-    notes: 'Alias: Daishi • OmniMech (Konfig nach Wahl) • Unbemalt (in Box)'
+    notes: 'Alias: Daishi • OmniMech (Konfig nach Wahl) • Unbemalt (in Box)',
+    underConstruction: true
   }
 ];

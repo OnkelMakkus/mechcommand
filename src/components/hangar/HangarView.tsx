@@ -15,6 +15,7 @@ import {
   Swords,
   Trash2,
   Upload,
+  Wrench,
   X
 } from 'lucide-react';
 import type { ForcePackPreset, PhysicalMiniature } from '../../types/hangar';
@@ -91,7 +92,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'mekcommand-hangar.csv';
+    a.download = 'mechcommand-hangar.csv';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -117,6 +118,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
 
   // Owned list filter
   const [hangarFilter, setHangarFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'wip'>('all');
 
   // Aggregate chassis map from catalog + custom mechs
   const variantsByChassis = useMemo(() => {
@@ -184,6 +186,17 @@ export const HangarView: React.FC<HangarViewProps> = ({
     [hangar]
   );
 
+  const underConstructionMinis = useMemo(
+    () =>
+      hangar.reduce(
+        (sum, m) => sum + (m.underConstruction ? Math.max(0, m.quantity) : 0),
+        0
+      ),
+    [hangar]
+  );
+
+  const readyPhysicalMinis = totalPhysicalMinis - underConstructionMinis;
+
   const uniqueChassisCount = useMemo(() => {
     const set = new Set(hangar.map((m) => m.chassis.trim().toLowerCase()));
     return set.size;
@@ -191,14 +204,25 @@ export const HangarView: React.FC<HangarViewProps> = ({
 
   const filteredHangar = useMemo(() => {
     const q = hangarFilter.trim().toLowerCase();
-    if (!q) return hangar;
-    return hangar.filter(
-      (m) =>
+    return hangar.filter((m) => {
+      if (statusFilter === 'ready' && m.underConstruction) return false;
+      if (statusFilter === 'wip' && !m.underConstruction) return false;
+      if (!q) return true;
+      return (
         m.chassis.toLowerCase().includes(q) ||
         (m.exactModel && m.exactModel.toLowerCase().includes(q)) ||
-        (m.packSource && m.packSource.toLowerCase().includes(q))
-    );
-  }, [hangar, hangarFilter]);
+        (m.packSource && m.packSource.toLowerCase().includes(q)) ||
+        (m.notes && m.notes.toLowerCase().includes(q))
+      );
+    });
+  }, [hangar, hangarFilter, statusFilter]);
+
+  const handleToggleUnderConstruction = (mini: PhysicalMiniature) => {
+    onSaveMiniature({
+      ...mini,
+      underConstruction: !mini.underConstruction
+    });
+  };
 
   const filteredForcePacks = useMemo(() => {
     const q = packSearch.trim().toLowerCase();
@@ -561,22 +585,63 @@ export const HangarView: React.FC<HangarViewProps> = ({
 
       {/* Owned Miniatures List */}
       <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h3 className="text-base font-bold text-slate-100 uppercase tracking-wider flex items-center gap-2">
-            <Layers className="w-5 h-5 text-cyan-400" />
-            Meine Miniaturen ({totalPhysicalMinis})
-          </h3>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-slate-100 uppercase tracking-wider flex items-center gap-2">
+              <Layers className="w-5 h-5 text-cyan-400" />
+              Meine Miniaturen ({totalPhysicalMinis})
+            </h3>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold">
+                {readyPhysicalMinis} Einsatzbereit
+              </span>
+              {underConstructionMinis > 0 && (
+                <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/50 text-amber-300 font-semibold flex items-center gap-1">
+                  <Wrench className="w-3 h-3" />
+                  {underConstructionMinis} Under Construction (N/A)
+                </span>
+              )}
+            </div>
+          </div>
 
           {hangar.length > 0 && (
-            <div className="relative sm:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={hangarFilter}
-                onChange={(e) => setHangarFilter(e.target.value)}
-                placeholder="Hangar durchsuchen..."
-                className="w-full min-h-[44px] pl-9 pr-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400"
-              />
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              {/* Status Filter Pills */}
+              <div className="flex items-center gap-1 bg-cockpit-bg border border-cockpit-border rounded-lg p-1">
+                {(
+                  [
+                    { id: 'all', label: `Alle (${totalPhysicalMinis})` },
+                    { id: 'ready', label: `Bereit (${readyPhysicalMinis})` },
+                    { id: 'wip', label: `Werft (${underConstructionMinis})` }
+                  ] as const
+                ).map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setStatusFilter(pill.id)}
+                    className={`min-h-[38px] px-2.5 rounded text-xs font-bold transition-colors ${
+                      statusFilter === pill.id
+                        ? pill.id === 'wip'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-cockpit-accent text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative sm:w-64">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={hangarFilter}
+                  onChange={(e) => setHangarFilter(e.target.value)}
+                  placeholder="Hangar durchsuchen..."
+                  className="w-full min-h-[44px] pl-9 pr-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
             </div>
           )}
         </div>
@@ -608,76 +673,130 @@ export const HangarView: React.FC<HangarViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {filteredHangar.map((mini) => {
               const variantCount = getVariantCountForMini(mini);
+              const isWip = Boolean(mini.underConstruction);
               return (
                 <div
                   key={mini.id}
-                  className="bg-cockpit-card border border-cockpit-border rounded-xl p-3.5 flex items-center justify-between gap-3 hover:border-slate-500/60 transition-colors"
+                  className={`rounded-xl overflow-hidden border transition-colors ${
+                    isWip
+                      ? 'bg-cockpit-card/75 border-amber-500/70'
+                      : 'bg-cockpit-card border-cockpit-border hover:border-slate-500/60'
+                  }`}
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center flex-wrap gap-2">
-                      <span className="font-bold text-base text-slate-100 truncate">
-                        {mini.chassis}
+                  {/* Yellow-Black Hazard Ribbon when Under Construction / Unpainted */}
+                  {isWip && (
+                    <div className="bt-hazard-banner px-3 py-1 flex items-center justify-center">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-black/95 border border-amber-400/80 text-amber-400 font-mono text-[11px] font-black tracking-widest uppercase shadow">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>UNDER CONSTRUCTION // MECHBAY (N/A)</span>
                       </span>
-                      {!mini.allowAnyVariant && mini.exactModel ? (
-                        <span className="text-xs px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 font-semibold">
-                          Nur {mini.exactModel}
+                    </div>
+                  )}
+
+                  <div className="p-3.5 flex items-center justify-between gap-3">
+                    <div
+                      className={`min-w-0 flex-1 space-y-1 ${isWip ? 'opacity-80' : ''}`}
+                    >
+                      <div className="flex items-center flex-wrap gap-2">
+                        <span
+                          className={`font-bold text-base truncate ${
+                            isWip ? 'text-amber-200' : 'text-slate-100'
+                          }`}
+                        >
+                          {mini.chassis}
                         </span>
-                      ) : (
-                        <span className="text-xs px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
-                          {variantCount}{' '}
-                          {variantCount === 1
-                            ? 'Variante im Katalog'
-                            : 'Varianten im Katalog'}
-                        </span>
+                        {!mini.allowAnyVariant && mini.exactModel ? (
+                          <span className="text-xs px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 font-semibold">
+                            Nur {mini.exactModel}
+                          </span>
+                        ) : (
+                          <span className="text-xs px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
+                            {variantCount}{' '}
+                            {variantCount === 1
+                              ? 'Variante im Katalog'
+                              : 'Varianten im Katalog'}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center flex-wrap gap-2 text-xs text-slate-400">
+                        {mini.packSource && (
+                          <span className="truncate max-w-[240px]">
+                            📦 {mini.packSource}
+                          </span>
+                        )}
+                        {mini.allowAnyVariant && mini.exactModel && (
+                          <span className="text-slate-500">
+                            (Modell: {mini.exactModel})
+                          </span>
+                        )}
+                      </div>
+
+                      {mini.notes && (
+                        <p className="text-[11px] text-slate-400/90 line-clamp-2">
+                          {mini.notes}
+                        </p>
                       )}
                     </div>
 
-                    <div className="flex items-center flex-wrap gap-2 text-xs text-slate-400">
-                      {mini.packSource && (
-                        <span className="truncate max-w-[240px]">
-                          📦 {mini.packSource}
+                    {/* Quick Status Toggle + +/- Quantity Controls + Delete (>= 44px touch targets) */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleUnderConstruction(mini)}
+                        title={
+                          isWip
+                            ? 'Als bemalt / einsatzbereit markieren'
+                            : 'Als Under Construction / Unbemalt (N/A) markieren'
+                        }
+                        aria-label={
+                          isWip
+                            ? `${mini.chassis} einsatzbereit melden`
+                            : `${mini.chassis} als Under Construction markieren`
+                        }
+                        className={`min-w-[44px] min-h-[44px] px-2 rounded-lg border flex items-center justify-center gap-1 text-xs font-bold transition-colors ${
+                          isWip
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-300 hover:bg-emerald-500/20 hover:border-emerald-400 hover:text-emerald-300'
+                            : 'bg-cockpit-bg border-cockpit-border text-slate-400 hover:border-amber-400/70 hover:text-amber-300'
+                        }`}
+                      >
+                        <Wrench className="w-4 h-4 shrink-0" />
+                        <span className="hidden sm:inline">
+                          {isWip ? 'Bereit' : 'Werft'}
                         </span>
-                      )}
-                      {mini.allowAnyVariant && mini.exactModel && (
-                        <span className="text-slate-500">
-                          (Modell: {mini.exactModel})
-                        </span>
-                      )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleAdjustQuantity(mini, -1)}
+                        aria-label={`${mini.chassis} reduzieren`}
+                        className="min-w-[40px] min-h-[44px] rounded-lg bg-cockpit-bg border border-cockpit-border hover:border-amber-400/60 flex items-center justify-center text-slate-200 active:bg-amber-500/20"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+
+                      <div className="min-w-[32px] text-center font-bold text-base text-amber-400">
+                        {mini.quantity}×
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleAdjustQuantity(mini, 1)}
+                        aria-label={`${mini.chassis} erhöhen`}
+                        className="min-w-[40px] min-h-[44px] rounded-lg bg-cockpit-bg border border-cockpit-border hover:border-amber-400/60 flex items-center justify-center text-slate-200 active:bg-amber-500/20"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onDeleteMiniature(mini.id)}
+                        aria-label={`${mini.chassis} löschen`}
+                        className="min-w-[40px] min-h-[44px] rounded-lg bg-red-500/10 border border-red-500/30 hover:bg-red-500/25 flex items-center justify-center text-red-400"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                  </div>
-
-                  {/* Quick +/- Quantity Controls + Delete (>= 44px touch targets) */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleAdjustQuantity(mini, -1)}
-                      aria-label={`${mini.chassis} reduzieren`}
-                      className="min-w-[44px] min-h-[44px] rounded-lg bg-cockpit-bg border border-cockpit-border hover:border-amber-400/60 flex items-center justify-center text-slate-200 active:bg-amber-500/20"
-                    >
-                      <Minus className="w-4 h-4" />
-                    </button>
-
-                    <div className="min-w-[40px] text-center font-bold text-lg text-amber-400">
-                      {mini.quantity}×
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleAdjustQuantity(mini, 1)}
-                      aria-label={`${mini.chassis} erhöhen`}
-                      className="min-w-[44px] min-h-[44px] rounded-lg bg-cockpit-bg border border-cockpit-border hover:border-amber-400/60 flex items-center justify-center text-slate-200 active:bg-amber-500/20"
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onDeleteMiniature(mini.id)}
-                      aria-label={`${mini.chassis} löschen`}
-                      className="min-w-[44px] min-h-[44px] rounded-lg bg-red-500/10 border border-red-500/30 hover:bg-red-500/25 flex items-center justify-center text-red-400 ml-1"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
                   </div>
                 </div>
               );

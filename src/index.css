@@ -126,20 +126,26 @@ html[data-theme='crt80s'] .bt-hud-box {
   background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
 }
 
-/* Optional subtle scanlines */
+/* Clearly visible 80s CRT phosphor scanlines + subtle vignette when toggled on */
 html[data-theme='crt80s'][data-scanlines='on']::after {
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 9999;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.06) 0,
-    rgba(0, 0, 0, 0.06) 1px,
-    transparent 1px,
-    transparent 3px
-  );
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.42) 0px,
+      rgba(0, 0, 0, 0.42) 2px,
+      rgba(34, 197, 94, 0.05) 2px,
+      rgba(34, 197, 94, 0.05) 4px
+    ),
+    radial-gradient(
+      ellipse at center,
+      transparent 58%,
+      rgba(0, 0, 0, 0.45) 100%
+    );
 }
 
 /* iOS / iPadOS */
@@ -149,3 +155,25 @@ button, [role='button'], a, select, label { touch-action: manipulation; }
   input, select, textarea { font-size: 16px; }
 }
 
+
+/* BattleTech MechBay / Under Construction yellow-black hazard stripe ribbon */
+.bt-hazard-banner {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #f59e0b 0px,
+    #f59e0b 10px,
+    #0a0a0a 10px,
+    #0a0a0a 20px
+  );
+  border-bottom: 1px solid rgba(245, 158, 11, 0.7);
+}
+
+.bt-hazard-badge {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(245, 158, 11, 0.9) 0px,
+    rgba(245, 158, 11, 0.9) 6px,
+    #0a0a0a 6px,
+    #0a0a0a 12px
+  );
+}

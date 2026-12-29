@@ -37,6 +37,8 @@ export interface PhysicalMiniature {
   allowAnyVariant: boolean; // true = chassis-based matching
   packSource?: string; // e.g. "A Game of Armored Combat"
   notes?: string;
+  /** True when mini is unpainted / under construction in the MechBay (excluded from matchmaking by default) */
+  underConstruction?: boolean;
 }
 
 export interface ForcePackPreset {
@@ -74,6 +76,8 @@ export interface MatchmakerConfig {
   category?: TacticalCategory;
   /** Source unit pool: own physical hangar (default) or full catalog */
   sourcePool?: 'hangar' | 'catalog';
+  /** Exclude hangar miniatures flagged as underConstruction (default: true) */
+  excludeUnderConstruction?: boolean;
 }
 
 export interface MatchedUnit {
