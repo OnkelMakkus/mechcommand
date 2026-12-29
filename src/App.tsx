@@ -1,35 +1,45 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
   Box,
+  Cloud,
   Crosshair,
-  Download,
+  Monitor,
   Radio,
   Search,
   Share2,
   Shield,
+  Sparkles,
   Swords,
-  Upload,
+  User as UserIcon,
   Wrench
 } from 'lucide-react';
 import type { CombatMechState } from './types/combat';
 import type { MatchupResult, PhysicalMiniature } from './types/hangar';
 import type { MechCatalogSummary, MechRecord } from './types/mech';
 import type { FirebaseConfigSettings } from './types/session';
+import type { ForceTemplate, TemplateUnitEntry } from './types/templates';
 import { loadCatalogIndex, loadFullMech } from './services/catalogService';
 import {
   addForcePack,
   deleteCustomMech,
   deleteMiniature,
+  deleteTemplate,
   exportFullBackupJson,
   getCustomMechs,
   getHangar,
+  getTemplates,
   importFullBackupJson,
   importMiniaturesBatch,
   loadCombatSession,
+  replaceCustomMechs,
+  replaceHangar,
+  replaceTemplates,
   resetToDefaultHangar,
   saveCombatSession,
   saveCustomMech,
   saveMiniature,
+  saveTemplate,
   seedDefaultHangarIfEmpty
 } from './services/db';
 import {
@@ -38,6 +48,20 @@ import {
   joinLiveRoom,
   pushRoomUpdate
 } from './services/share';
+import {
+  applyTheme,
+  getStoredScanlines,
+  getStoredTheme,
+  type UiTheme
+} from './services/theme';
+import {
+  pushUserCloudSection,
+  signInWithGoogleAccount,
+  signOutAccount,
+  subscribeAuthUser,
+  syncUserCloudData,
+  type AuthUserSummary
+} from './services/userSync';
 import { createCombatMech } from './engine/combatEngine';
 import { exportMtf, parseMtf } from './engine/mtf';
 import { exportMul, parseMul } from './engine/mul';
@@ -46,9 +70,11 @@ import { HangarView } from './components/hangar/HangarView';
 import { MatchmakerView } from './components/hangar/MatchmakerView';
 import { MechBrowserView } from './components/browser/MechBrowserView';
 import { MechLabView } from './components/mechlab/MechLabView';
+import { TemplatesView } from './components/templates/TemplatesView';
 import { ShareRoomModal } from './components/share/ShareRoomModal';
+import { AccountModal } from './components/auth/AccountModal';
 
-type AppTab = 'combat' | 'matchmaker' | 'hangar' | 'browser' | 'mechlab';
+type AppTab = 'combat' | 'matchmaker' | 'templates' | 'hangar' | 'browser' | 'mechlab';
 
 function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
@@ -68,9 +94,32 @@ export default function App() {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [hangar, setHangar] = useState<PhysicalMiniature[]>([]);
   const [customMechs, setCustomMechs] = useState<MechRecord[]>([]);
+  const [templates, setTemplates] = useState<ForceTemplate[]>([]);
   const [combatMechs, setCombatMechs] = useState<CombatMechState[]>([]);
   const [activeMechId, setActiveMechId] = useState<string | null>(null);
   const [labInitialMech, setLabInitialMech] = useState<MechRecord | null>(null);
+
+  // Theme state (80s Tactical HUD default + Scanlines toggle)
+  const [uiTheme, setUiTheme] = useState<UiTheme>(() => getStoredTheme());
+  const [scanlines, setScanlines] = useState<boolean>(() => getStoredScanlines());
+
+  // Google Auth & Personal Cloud Sync state
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const dataLoadedRef = useRef(false);
+  const initialUserSyncedUidRef = useRef<string | null>(null);
+
+  // Refs to latest data for clean cloud sync without stale closures
+  const latestDataRef = useRef({
+    hangar,
+    customMechs,
+    templates,
+    combatMechs
+  });
+  latestDataRef.current = { hangar, customMechs, templates, combatMechs };
 
   // Sharing & Live Room state
   const [shareOpen, setShareOpen] = useState(false);
@@ -98,6 +147,27 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3500);
   }, []);
 
+  // Apply theme & scanlines on mount & change
+  useEffect(() => {
+    applyTheme(uiTheme, scanlines);
+  }, [uiTheme, scanlines]);
+
+  const handleToggleTheme = useCallback(() => {
+    setUiTheme((prev) => {
+      const next: UiTheme = prev === 'crt80s' ? 'modern' : 'crt80s';
+      showToast(next === 'crt80s' ? '80er Tactical HUD aktiv' : 'Modern Dark Design aktiv');
+      return next;
+    });
+  }, [showToast]);
+
+  const handleToggleScanlines = useCallback(() => {
+    setScanlines((prev) => {
+      const next = !prev;
+      showToast(next ? 'CRT-Scanlines ein' : 'CRT-Scanlines aus');
+      return next;
+    });
+  }, [showToast]);
+
   const resolveMechById = useCallback(
     async (mechId: string, provided?: MechRecord): Promise<MechRecord | null> => {
       if (provided) return provided;
@@ -108,27 +178,90 @@ export default function App() {
     [customMechs]
   );
 
+  // Cloud section push helper (silent offline-first)
+  const pushSectionIfLoggedIn = useCallback(
+    (section: 'hangar' | 'customMechs' | 'templates' | 'combatSession', items: unknown) => {
+      if (!authUser || authUser.isAnonymous) return;
+      void pushUserCloudSection(authUser.uid, section, items)
+        .then(() => {
+          setSyncStatus('synced');
+          setLastSyncedAt(Date.now());
+          setSyncError(null);
+        })
+        .catch((err) => {
+          setSyncStatus('error');
+          setSyncError(err instanceof Error ? err.message : String(err));
+        });
+    },
+    [authUser]
+  );
+
+  // Perform full bidirectional user cloud sync
+  const performUserCloudSync = useCallback(
+    async (uid: string, silent = false) => {
+      setSyncStatus('syncing');
+      setSyncError(null);
+      try {
+        const merged = await syncUserCloudData(uid, latestDataRef.current);
+        await Promise.all([
+          replaceHangar(merged.hangar),
+          replaceCustomMechs(merged.customMechs),
+          replaceTemplates(merged.templates),
+          saveCombatSession(merged.combatMechs)
+        ]);
+        setHangar(merged.hangar);
+        setCustomMechs(merged.customMechs);
+        setTemplates(merged.templates);
+        setCombatMechs(merged.combatMechs);
+        if (merged.combatMechs.length > 0) {
+          setActiveMechId((prev) =>
+            prev && merged.combatMechs.some((m) => m.instanceId === prev)
+              ? prev
+              : merged.combatMechs[0].instanceId
+          );
+        }
+        setSyncStatus('synced');
+        setLastSyncedAt(merged.updatedAt);
+        if (!silent) {
+          showToast('Cloud-Sync abgeschlossen!');
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setSyncStatus('error');
+        setSyncError(msg);
+        if (!silent) {
+          showToast(`Sync-Fehler: ${msg}`);
+        }
+      }
+    },
+    [showToast]
+  );
+
   // Initial load: Catalog + IndexedDB + Share URL hash
   useEffect(() => {
     let cancelled = false;
 
     async function bootstrap() {
       try {
-        const [idx, loadedHangar, loadedCustom, loadedSession] = await Promise.all([
-          loadCatalogIndex().catch(() => [] as MechCatalogSummary[]),
-          seedDefaultHangarIfEmpty().catch(() => [] as PhysicalMiniature[]),
-          getCustomMechs().catch(() => [] as MechRecord[]),
-          loadCombatSession().catch(() => [] as CombatMechState[])
-        ]);
+        const [idx, loadedHangar, loadedCustom, loadedTemplates, loadedSession] =
+          await Promise.all([
+            loadCatalogIndex().catch(() => [] as MechCatalogSummary[]),
+            seedDefaultHangarIfEmpty().catch(() => [] as PhysicalMiniature[]),
+            getCustomMechs().catch(() => [] as MechRecord[]),
+            getTemplates().catch(() => [] as ForceTemplate[]),
+            loadCombatSession().catch(() => [] as CombatMechState[])
+          ]);
 
         if (cancelled) return;
         setCatalog(idx);
         setHangar(loadedHangar);
         setCustomMechs(loadedCustom);
+        setTemplates(loadedTemplates);
         setCombatMechs(loadedSession);
         if (loadedSession.length > 0) {
           setActiveMechId(loadedSession[0].instanceId);
         }
+        dataLoadedRef.current = true;
 
         // Check URL hash for instant shared matchup (#share=...)
         const hash = window.location.hash || '';
@@ -159,7 +292,11 @@ export default function App() {
               await saveCombatSession(importedCombat);
               setActiveTab('combat');
               showToast(`Geteiltes 1v1-Matchup geladen (${importedCombat.length} Mechs)!`);
-              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+              window.history.replaceState(
+                null,
+                '',
+                window.location.pathname + window.location.search
+              );
             }
           }
         }
@@ -174,11 +311,38 @@ export default function App() {
     };
   }, [showToast]);
 
-  // Persist combat session & sync to Firebase room when active
+  // Subscribe to Google Auth user state (handles iOS Safari redirect logins too)
+  useEffect(() => {
+    const unsub = subscribeAuthUser((user) => {
+      setAuthUser(user);
+      if (!user) {
+        initialUserSyncedUidRef.current = null;
+        setSyncStatus('idle');
+      }
+    });
+    return unsub;
+  }, []);
+
+  // Auto-sync once both local DB is loaded and Google user is signed in
+  useEffect(() => {
+    if (
+      authUser &&
+      !authUser.isAnonymous &&
+      !catalogLoading &&
+      dataLoadedRef.current &&
+      initialUserSyncedUidRef.current !== authUser.uid
+    ) {
+      initialUserSyncedUidRef.current = authUser.uid;
+      void performUserCloudSync(authUser.uid, true);
+    }
+  }, [authUser, catalogLoading, performUserCloudSync]);
+
+  // Persist combat session & sync to Firebase room / user cloud
   const commitCombatChange = useCallback(
     (nextMechs: CombatMechState[]) => {
       setCombatMechs(nextMechs);
       void saveCombatSession(nextMechs);
+      pushSectionIfLoggedIn('combatSession', nextMechs);
 
       if (roomCode && !suppressNextPushRef.current) {
         void pushRoomUpdate(
@@ -191,10 +355,10 @@ export default function App() {
         });
       }
     },
-    [roomCode, teamAName, teamBName, hideOpponentInternals]
+    [roomCode, teamAName, teamBName, hideOpponentInternals, pushSectionIfLoggedIn]
   );
 
-  // Screen Wake Lock toggle (Android Chrome / supported browsers)
+  // Screen Wake Lock toggle (Android Chrome / iOS 16.4+ Safari)
   const handleToggleWakeLock = useCallback(async () => {
     const nav = navigator as Navigator & {
       wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
@@ -266,7 +430,9 @@ export default function App() {
       const next = [...combatMechs, instance];
       commitCombatChange(next);
       setActiveMechId(instance.instanceId);
-      showToast(`${full.fullName} zu Team ${team} hinzugefügt`);
+      showToast(
+        `${full.fullName} zu Team ${team} hinzugefügt (${instance.pilot.gunnery}/${instance.pilot.piloting})`
+      );
     },
     [resolveMechById, combatMechs, commitCombatChange, showToast]
   );
@@ -287,7 +453,7 @@ export default function App() {
         }))
       );
       const suffix = team ? `team-${team.toLowerCase()}` : 'force';
-      downloadTextFile(`mekcommand-${suffix}.mul`, xml, 'application/xml;charset=utf-8');
+      downloadTextFile(`mechcommand-${suffix}.mul`, xml, 'application/xml;charset=utf-8');
       showToast(`.mul Force (${list.length} Mechs) exportiert`);
     },
     [combatMechs, showToast]
@@ -299,29 +465,36 @@ export default function App() {
       await saveMiniature(mini);
       const refreshed = await getHangar();
       setHangar(refreshed);
+      pushSectionIfLoggedIn('hangar', refreshed);
     },
-    []
+    [pushSectionIfLoggedIn]
   );
 
-  const handleDeleteMiniature = useCallback(async (id: string) => {
-    await deleteMiniature(id);
-    const refreshed = await getHangar();
-    setHangar(refreshed);
-  }, []);
+  const handleDeleteMiniature = useCallback(
+    async (id: string) => {
+      await deleteMiniature(id);
+      const refreshed = await getHangar();
+      setHangar(refreshed);
+      pushSectionIfLoggedIn('hangar', refreshed);
+    },
+    [pushSectionIfLoggedIn]
+  );
 
   const handleAddForcePack = useCallback(
     async (packId: string) => {
       const refreshed = await addForcePack(packId);
       setHangar(refreshed);
+      pushSectionIfLoggedIn('hangar', refreshed);
       showToast('ForcePack zum Hangar hinzugefügt!');
     },
-    [showToast]
+    [pushSectionIfLoggedIn, showToast]
   );
 
   const handleImportMiniatures = useCallback(
     async (minis: PhysicalMiniature[], mode: 'append' | 'replace') => {
       const refreshed = await importMiniaturesBatch(minis, mode);
       setHangar(refreshed);
+      pushSectionIfLoggedIn('hangar', refreshed);
       const total = minis.reduce((s, m) => s + m.quantity, 0);
       showToast(
         mode === 'replace'
@@ -329,14 +502,15 @@ export default function App() {
           : `${total} Miniaturen zum Hangar hinzugefügt`
       );
     },
-    [showToast]
+    [pushSectionIfLoggedIn, showToast]
   );
 
   const handleResetDefaultHangar = useCallback(async () => {
     const refreshed = await resetToDefaultHangar();
     setHangar(refreshed);
+    pushSectionIfLoggedIn('hangar', refreshed);
     showToast(`Deine Sammlung (${refreshed.length} Miniaturen) geladen!`);
-  }, [showToast]);
+  }, [pushSectionIfLoggedIn, showToast]);
 
   const handleAddChassisToHangar = useCallback(
     async (chassis: string, exactModel?: string) => {
@@ -357,6 +531,88 @@ export default function App() {
       showToast(`${chassis} im Miniaturen-Hangar gespeichert`);
     },
     [hangar, handleSaveMiniature, showToast]
+  );
+
+  // --- Templates Handlers ---
+  const handleSaveTemplate = useCallback(
+    async (template: ForceTemplate) => {
+      await saveTemplate(template);
+      const refreshed = await getTemplates();
+      setTemplates(refreshed);
+      pushSectionIfLoggedIn('templates', refreshed);
+      showToast(`Template „${template.name}“ gespeichert!`);
+    },
+    [pushSectionIfLoggedIn, showToast]
+  );
+
+  const handleDeleteTemplate = useCallback(
+    async (id: string) => {
+      await deleteTemplate(id);
+      const refreshed = await getTemplates();
+      setTemplates(refreshed);
+      pushSectionIfLoggedIn('templates', refreshed);
+      showToast('Template gelöscht');
+    },
+    [pushSectionIfLoggedIn, showToast]
+  );
+
+  const handleLaunchTemplateMatchup = useCallback(
+    async (
+      teamA: TemplateUnitEntry[],
+      teamB: TemplateUnitEntry[],
+      aName?: string,
+      bName?: string
+    ) => {
+      const instances: CombatMechState[] = [];
+      for (const u of teamA) {
+        const full = await resolveMechById(u.mechId);
+        if (full) {
+          instances.push(
+            createCombatMech(full, 'A', {
+              name: u.pilotName || `${u.chassis} A`,
+              gunnery: u.gunnery,
+              piloting: u.piloting
+            })
+          );
+        }
+      }
+      for (const u of teamB) {
+        const full = await resolveMechById(u.mechId);
+        if (full) {
+          instances.push(
+            createCombatMech(full, 'B', {
+              name: u.pilotName || `${u.chassis} B`,
+              gunnery: u.gunnery,
+              piloting: u.piloting
+            })
+          );
+        }
+      }
+      if (instances.length === 0) {
+        showToast('Konnte keine Mechs aus dem Template laden.');
+        return;
+      }
+      if (aName) setTeamAName(aName);
+      if (bName) setTeamBName(bName);
+      commitCombatChange(instances);
+      setActiveMechId(instances[0].instanceId);
+      setActiveTab('combat');
+      showToast(`Aufstellung gestartet (${teamA.length} vs ${teamB.length})`);
+    },
+    [resolveMechById, commitCombatChange, showToast]
+  );
+
+  const handleShareTemplate = useCallback(
+    async (template: ForceTemplate) => {
+      await handleLaunchTemplateMatchup(
+        template.teamA,
+        template.teamB,
+        template.teamAName,
+        template.teamBName
+      );
+      setShareOpen(true);
+    },
+    [handleLaunchTemplateMatchup]
   );
 
   // --- Matchmaker Handlers ---
@@ -461,6 +717,7 @@ export default function App() {
         await saveCustomMech(parsed);
         const refreshed = await getCustomMechs();
         setCustomMechs(refreshed);
+        pushSectionIfLoggedIn('customMechs', refreshed);
         const instance = createCombatMech(parsed, 'A');
         const next = [...combatMechs, instance];
         commitCombatChange(next);
@@ -471,7 +728,7 @@ export default function App() {
         showToast(`MTF-Import fehlgeschlagen: ${(err as Error).message}`);
       }
     },
-    [combatMechs, commitCombatChange, showToast]
+    [combatMechs, commitCombatChange, pushSectionIfLoggedIn, showToast]
   );
 
   const handleImportMulFile = useCallback(
@@ -539,9 +796,10 @@ export default function App() {
       await saveCustomMech(mech);
       const refreshed = await getCustomMechs();
       setCustomMechs(refreshed);
+      pushSectionIfLoggedIn('customMechs', refreshed);
       showToast(`Custom Mech gespeichert: ${mech.fullName} (BV2 ${mech.bv2})`);
     },
-    [showToast]
+    [pushSectionIfLoggedIn, showToast]
   );
 
   const handleDeleteCustomMech = useCallback(
@@ -549,10 +807,40 @@ export default function App() {
       await deleteCustomMech(id);
       const refreshed = await getCustomMechs();
       setCustomMechs(refreshed);
+      pushSectionIfLoggedIn('customMechs', refreshed);
       showToast('Custom Mech gelöscht');
     },
-    [showToast]
+    [pushSectionIfLoggedIn, showToast]
   );
+
+  // --- Google Auth Handlers ---
+  const handleSignInGoogle = useCallback(async () => {
+    setSyncError(null);
+    try {
+      const user = await signInWithGoogleAccount();
+      setAuthUser(user);
+      initialUserSyncedUidRef.current = user.uid;
+      await performUserCloudSync(user.uid, false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSyncError(msg);
+      showToast(msg);
+      throw err;
+    }
+  }, [performUserCloudSync, showToast]);
+
+  const handleSignOut = useCallback(async () => {
+    await signOutAccount();
+    setAuthUser(null);
+    setSyncStatus('idle');
+    setSyncError(null);
+    showToast('Abgemeldet – lokale Daten bleiben gespeichert');
+  }, [showToast]);
+
+  const handleSyncNow = useCallback(async () => {
+    if (!authUser) return;
+    await performUserCloudSync(authUser.uid, false);
+  }, [authUser, performUserCloudSync]);
 
   // --- Live Room Handlers (Firebase) ---
   const subscribeToRoom = useCallback(
@@ -639,7 +927,7 @@ export default function App() {
   // --- Backup JSON ---
   const handleExportBackup = useCallback(async () => {
     const json = await exportFullBackupJson();
-    downloadTextFile('mekcommand-backup.json', json, 'application/json;charset=utf-8');
+    downloadTextFile('mechcommand-backup.json', json, 'application/json;charset=utf-8');
     showToast('Komplettes Backup heruntergeladen');
   }, [showToast]);
 
@@ -650,13 +938,15 @@ export default function App() {
       try {
         const text = await file.text();
         await importFullBackupJson(text);
-        const [h, c, s] = await Promise.all([
+        const [h, c, t, s] = await Promise.all([
           getHangar(),
           getCustomMechs(),
+          getTemplates(),
           loadCombatSession()
         ]);
         setHangar(h);
         setCustomMechs(c);
+        setTemplates(t);
         setCombatMechs(s);
         setActiveMechId(s[0]?.instanceId ?? null);
         showToast('Backup erfolgreich wiederhergestellt!');
@@ -691,6 +981,13 @@ export default function App() {
         icon: <Swords className="w-5 h-5" />
       },
       {
+        id: 'templates',
+        label: 'Vorlagen',
+        shortLabel: 'Vorlagen',
+        icon: <Bookmark className="w-5 h-5" />,
+        badge: templates.length || undefined
+      },
+      {
         id: 'hangar',
         label: 'Hangar',
         shortLabel: 'Hangar',
@@ -711,61 +1008,60 @@ export default function App() {
         badge: customMechs.length || undefined
       }
     ],
-    [combatMechs.length, hangar, customMechs.length]
+    [combatMechs.length, templates.length, hangar, customMechs.length]
   );
 
-
   return (
-    <div className="min-h-screen flex flex-col bg-cockpit-bg text-slate-100">
+    <div className="min-h-[100dvh] flex flex-col bg-cockpit-bg text-slate-100">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-cockpit-panel/95 backdrop-blur border-b border-cockpit-border px-3 py-2">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0">
-              <Shield className="w-5 h-5 text-amber-400" />
+      <header className="sticky top-0 z-30 bg-cockpit-panel/95 backdrop-blur border-b border-cockpit-border px-2 sm:px-3 py-2">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-cockpit-accent/15 border border-cockpit-accent/50 flex items-center justify-center shrink-0">
+              <Shield className="w-4 h-4 sm:w-5 sm:h-5 text-cockpit-accent" />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-wide text-slate-100 truncate">
-                  MEK<span className="text-amber-400">COMMAND</span>
+            <div className="shrink-0">
+              <div className="flex items-center gap-1.5">
+                <h1 className="font-bt text-[11px] sm:text-sm xl:text-base font-bold tracking-normal text-slate-100 whitespace-nowrap">
+                  MECH<span className="text-cockpit-accent">COMMAND</span>
                 </h1>
                 {roomCode && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 whitespace-nowrap">
                     <Radio className="w-3 h-3 animate-pulse" />
                     {roomCode}
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-400 hidden sm:block">
+              <p className="text-[10px] text-slate-400 font-mono hidden xl:block">
                 {catalogLoading
-                  ? 'Lade MegaMek-Katalog...'
-                  : `${catalog.length.toLocaleString('de-DE')} Mechs offline bereit`}
+                  ? 'LADE MEGAMEK-KATALOG...'
+                  : `${catalog.length.toLocaleString('de-DE')} MECHS OFFLINE BEREIT`}
               </p>
             </div>
           </div>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-1 bg-cockpit-bg/80 p-1 rounded-xl border border-cockpit-border">
+          {/* Desktop / Landscape Tablet Navigation (>= lg) */}
+          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 bg-cockpit-bg/80 p-1 rounded-xl border border-cockpit-border shrink-0">
             {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition min-h-[40px] ${
+                  className={`flex items-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-2 rounded-lg text-xs xl:text-sm font-medium whitespace-nowrap transition min-h-[40px] ${
                     active
-                      ? 'bg-amber-500 text-slate-950 font-semibold shadow'
+                      ? 'bg-cockpit-accent text-slate-950 font-bold shadow'
                       : 'text-slate-300 hover:bg-cockpit-card hover:text-white'
                   }`}
                 >
                   {item.icon}
-                  <span>{item.label}</span>
+                  <span>{item.shortLabel === '1v1' ? '1v1' : item.label}</span>
                   {item.badge !== undefined && (
                     <span
                       className={`text-[11px] px-1.5 py-0.2 rounded-full font-mono ${
                         active
                           ? 'bg-slate-950/20 text-slate-950'
-                          : 'bg-cockpit-panel text-amber-300'
+                          : 'bg-cockpit-panel text-cockpit-accent'
                       }`}
                     >
                       {item.badge}
@@ -777,30 +1073,75 @@ export default function App() {
           </nav>
 
           {/* Header Actions */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Theme Toggle (80s CRT vs Modern) */}
+            <button
+              onClick={handleToggleTheme}
+              className="flex items-center justify-center gap-1 px-2 py-2 min-h-[42px] min-w-[40px] rounded-lg bg-cockpit-card hover:bg-cockpit-panel border border-cockpit-border text-cockpit-accent text-xs font-mono font-semibold transition"
+              title={
+                uiTheme === 'crt80s'
+                  ? 'Theme wechseln (aktuell: 80er Tactical HUD)'
+                  : 'Theme wechseln (aktuell: Modern Dark)'
+              }
+            >
+              <Monitor className="w-4 h-4" />
+              <span className="hidden xl:inline">
+                {uiTheme === 'crt80s' ? '80s' : 'Mod'}
+              </span>
+            </button>
+
+            {/* Scanlines Toggle (only in 80s mode) */}
+            {uiTheme === 'crt80s' && (
+              <button
+                onClick={handleToggleScanlines}
+                className={`hidden sm:flex items-center justify-center px-2 py-2 min-h-[42px] min-w-[40px] rounded-lg border text-xs font-mono transition ${
+                  scanlines
+                    ? 'bg-cockpit-accent/15 border-cockpit-accent/50 text-cockpit-accent'
+                    : 'bg-cockpit-card border-cockpit-border text-slate-400'
+                }`}
+                title="CRT-Scanlines umschalten"
+              >
+                <Sparkles className="w-4 h-4" />
+              </button>
+            )}
+
+            {/* Account & Cloud-Sync */}
+            <button
+              onClick={() => setAccountOpen(true)}
+              className={`relative flex items-center gap-1 px-2 py-2 min-h-[42px] min-w-[40px] rounded-lg border text-xs font-semibold transition ${
+                authUser
+                  ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                  : 'bg-cockpit-card hover:bg-cockpit-panel border-cockpit-border text-slate-300'
+              }`}
+              title="Konto & Cloud-Sync (Google / Backup)"
+            >
+              {authUser ? <Cloud className="w-4 h-4" /> : <UserIcon className="w-4 h-4" />}
+              <span className="hidden xl:inline">
+                {authUser ? (authUser.displayName?.split(' ')[0] || 'Sync') : 'Sync'}
+              </span>
+              {authUser && (
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    syncStatus === 'error'
+                      ? 'bg-red-500'
+                      : syncStatus === 'syncing'
+                        ? 'bg-amber-400 animate-pulse'
+                        : 'bg-emerald-400'
+                  }`}
+                />
+              )}
+            </button>
+
+            {/* Share / Live Room */}
             <button
               onClick={() => setShareOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 min-h-[42px] rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs sm:text-sm font-semibold transition"
+              className="flex items-center gap-1 px-2 sm:px-2.5 py-2 min-h-[42px] min-w-[40px] rounded-lg bg-cockpit-cyan/15 hover:bg-cockpit-cyan/25 border border-cockpit-cyan/50 text-cockpit-cyan text-xs font-semibold transition"
               title="Mit Kumpel teilen (QR / Live-Raum)"
             >
               <Share2 className="w-4 h-4" />
-              <span className="hidden sm:inline">Teilen</span>
+              <span className="hidden xl:inline">Teilen</span>
             </button>
 
-            <button
-              onClick={handleExportBackup}
-              className="p-2.5 min-h-[42px] min-w-[42px] rounded-lg bg-cockpit-card hover:bg-slate-700 border border-cockpit-border text-slate-300 transition hidden sm:flex items-center justify-center"
-              title="Lokales Backup exportieren (JSON)"
-            >
-              <Download className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => backupInputRef.current?.click()}
-              className="p-2.5 min-h-[42px] min-w-[42px] rounded-lg bg-cockpit-card hover:bg-slate-700 border border-cockpit-border text-slate-300 transition hidden sm:flex items-center justify-center"
-              title="Backup importieren (JSON)"
-            >
-              <Upload className="w-4 h-4" />
-            </button>
             <input
               ref={backupInputRef}
               type="file"
@@ -813,7 +1154,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-2 sm:px-4 pt-3 pb-24 md:pb-6">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-2 sm:px-4 pt-3 pb-24 lg:pb-6">
         {activeTab === 'combat' && (
           <CombatView
             mechs={combatMechs}
@@ -840,7 +1181,22 @@ export default function App() {
             onLoadMatchupToCombat={handleLoadMatchupToCombat}
             onShareMatchup={handleShareMatchup}
             onExportMatchupMul={handleExportMatchupMul}
+            onSaveTemplate={(tpl) => void handleSaveTemplate(tpl)}
             onGoToHangar={() => setActiveTab('hangar')}
+          />
+        )}
+
+        {activeTab === 'templates' && (
+          <TemplatesView
+            templates={templates}
+            hangar={hangar}
+            catalog={catalog}
+            customMechs={customMechs}
+            onSaveTemplate={(tpl) => void handleSaveTemplate(tpl)}
+            onDeleteTemplate={(id) => void handleDeleteTemplate(id)}
+            onLaunchMatchup={handleLaunchTemplateMatchup}
+            onShareTemplate={handleShareTemplate}
+            onGoToMatchmaker={() => setActiveTab('matchmaker')}
           />
         )}
 
@@ -888,9 +1244,9 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (Pixel 6 / Phone Thumb-Friendly) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-cockpit-panel/95 backdrop-blur border-t border-cockpit-border px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1">
-        <div className="grid grid-cols-5 gap-1">
+      {/* Mobile & Portrait iPad Bottom Navigation Bar (< lg) */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-cockpit-panel/95 backdrop-blur border-t border-cockpit-border px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1">
+        <div className="grid grid-cols-6 gap-0.5 sm:gap-1 max-w-2xl mx-auto">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
@@ -899,14 +1255,16 @@ export default function App() {
                 onClick={() => setActiveTab(item.id)}
                 className={`relative flex flex-col items-center justify-center py-1.5 rounded-lg min-h-[52px] transition ${
                   active
-                    ? 'bg-amber-500/20 text-amber-400 font-semibold'
+                    ? 'bg-cockpit-accent/20 text-cockpit-accent font-bold border border-cockpit-accent/40'
                     : 'text-slate-400 active:bg-cockpit-card'
                 }`}
               >
                 {item.icon}
-                <span className="text-[11px] mt-0.5 leading-none">{item.shortLabel}</span>
+                <span className="text-[10px] sm:text-[11px] mt-0.5 leading-none truncate max-w-full px-0.5">
+                  {item.shortLabel}
+                </span>
                 {item.badge !== undefined && (
-                  <span className="absolute top-1 right-2 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center">
+                  <span className="absolute top-0.5 right-1 min-w-[16px] h-4 px-1 rounded-full bg-cockpit-accent text-slate-950 text-[10px] font-bold flex items-center justify-center">
                     {item.badge}
                   </span>
                 )}
@@ -935,9 +1293,24 @@ export default function App() {
         />
       )}
 
+      {/* Account & Cloud-Sync Modal */}
+      <AccountModal
+        isOpen={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        user={authUser}
+        syncStatus={syncStatus}
+        lastSyncedAt={lastSyncedAt}
+        syncError={syncError}
+        onSignInGoogle={handleSignInGoogle}
+        onSignOut={handleSignOut}
+        onSyncNow={handleSyncNow}
+        onExportBackup={handleExportBackup}
+        onImportBackupClick={() => backupInputRef.current?.click()}
+      />
+
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-amber-500/50 text-amber-200 text-sm font-medium shadow-2xl max-w-[92vw] text-center">
+        <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-cockpit-panel/95 border border-cockpit-accent/60 text-cockpit-accent text-sm font-medium shadow-2xl max-w-[92vw] text-center">
           {toast}
         </div>
       )}

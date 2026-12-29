@@ -2,10 +2,19 @@ import type { ArmorZone, HitLocation, MechRecord } from './mech';
 
 export type MovementMode = 'still' | 'walk' | 'run' | 'jump';
 
+export type PilotSkillTier = 'green' | 'regular' | 'veteran' | 'elite';
+
+export interface PilotSkillPreset {
+  tier: PilotSkillTier;
+  label: string;
+  gunnery: number;
+  piloting: number;
+}
+
 export interface PilotState {
   name: string;
-  gunnery: number; // default 4
-  piloting: number; // default 5
+  gunnery: number; // IS default 4, Clan default 3
+  piloting: number; // IS default 5, Clan default 4
   hits: number; // 0..6
   conscious: boolean;
 }

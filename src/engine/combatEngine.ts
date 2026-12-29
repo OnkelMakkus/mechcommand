@@ -15,7 +15,7 @@ import type {
   PilotState,
   TurnSummary
 } from '../types/combat';
-import { calculateAdjustedBv2 } from './bv2';
+import { calculateAdjustedBv2, getDefaultPilotSkills } from './bv2';
 
 const MAX_UNDO_STACK = 50;
 
@@ -152,8 +152,9 @@ export function createCombatMech(
   team: 'A' | 'B',
   pilot?: Partial<PilotState>
 ): CombatMechState {
-  const gunnery = pilot?.gunnery ?? 4;
-  const piloting = pilot?.piloting ?? 5;
+  const defaults = getDefaultPilotSkills(mech.techBase);
+  const gunnery = pilot?.gunnery ?? defaults.gunnery;
+  const piloting = pilot?.piloting ?? defaults.piloting;
   const pilotState: PilotState = {
     name: pilot?.name ?? 'MechWarrior',
     gunnery,
@@ -842,3 +843,5 @@ export function undoCombatStep(state: CombatMechState): CombatMechState {
     undoStack: nextUndoStack
   };
 }
+
+

@@ -17,7 +17,14 @@ import {
 import type { AmmoBin, MechWeaponMount } from '../../types/mech';
 import type { CombatMechState, MovementMode, PilotState } from '../../types/combat';
 import { deriveCombatStats, HEAT_SCALE_EFFECTS } from '../../engine/combatEngine';
-import { calculateAdjustedBv2 } from '../../engine/bv2';
+import { calculateAdjustedBv2, getPilotSkillPresets } from '../../engine/bv2';
+import {
+  DEFAULT_GATOR_CONTEXT,
+  calculateGatorForWeapon,
+  getWeaponClusterInfo,
+  type GatorTargetContext
+} from '../../engine/combatRules';
+import { CombatRulesAssistant, type ClusterRequest } from './CombatRulesAssistant';
 
 export interface HeatPilotPanelProps {
   mechState: CombatMechState;
@@ -75,6 +82,9 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
   hideWeaponsAmmo = false
 }) => {
   const [showScaleTable, setShowScaleTable] = useState(false);
+  const [assistantOn, setAssistantOn] = useState(false);
+  const [gatorCtx, setGatorCtx] = useState<GatorTargetContext>({ ...DEFAULT_GATOR_CONTEXT });
+  const [clusterRequest, setClusterRequest] = useState<ClusterRequest | null>(null);
   const [dismissedTurnSummary, setDismissedTurnSummary] = useState<number | null>(null);
 
   const stats = useMemo(() => deriveCombatStats(mechState), [mechState]);
@@ -279,6 +289,28 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             )}
           </div>
 
+          {/* Kampf-Assistent */}
+          <button
+            type="button"
+            onClick={() => setAssistantOn((v) => !v)}
+            aria-pressed={assistantOn}
+            className={`flex min-h-[48px] w-full items-center justify-center rounded-xl border px-3 text-sm font-black uppercase tracking-wider transition active:scale-[0.99] ${
+              assistantOn
+                ? 'border-cockpit-cyan bg-cyan-900/50 text-cockpit-cyan'
+                : 'border-cockpit-border bg-cockpit-panel text-slate-300'
+            }`}
+          >
+            Kampf-Assistent {assistantOn ? 'EIN' : 'AUS'}
+          </button>
+          {assistantOn && (
+            <CombatRulesAssistant
+              mechState={mechState}
+              ctx={gatorCtx}
+              onCtxChange={setGatorCtx}
+              clusterRequest={clusterRequest}
+            />
+          )}
+
           {/* Weapons Firing List */}
           <div className="rounded-xl border border-cockpit-border bg-cockpit-panel p-3 shadow-lg">
             <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -370,12 +402,35 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                           <span className="text-slate-400">
                             RW: {w.minRange > 0 ? `${w.minRange}/` : '—/'}
                             {w.shortRange}/{w.mediumRange}/{w.longRange}
+                            {assistantOn && !destroyed && (() => {
+                              const g = calculateGatorForWeapon(mechState, w, gatorCtx);
+                              const band = { short: 'S', medium: 'M', long: 'L', out: 'AUSSEN' }[g.rangeBand];
+                              return (
+                                <span className="ml-2 rounded bg-cyan-900/60 px-1.5 py-0.5 font-bold text-cockpit-cyan" title={g.breakdown.join(' ')}>
+                                  {g.totalTargetNumber === null
+                                    ? band
+                                    : `TN ${g.totalTargetNumber} • ${g.hitProbabilityPercent}% • ${band}`}
+                                </span>
+                              );
+                            })()}
                           </span>
                         </div>
                       </div>
 
                       {/* Right side: Optional 1-tap ammo spend + Fired state */}
                       <div className="flex shrink-0 items-center gap-1.5">
+                        {assistantOn && !destroyed && getWeaponClusterInfo(w) && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setClusterRequest({ weaponId: w.id, nonce: Date.now() });
+                            }}
+                            className="min-h-[44px] min-w-[44px] rounded-lg border border-cockpit-cyan bg-cyan-900/40 px-2.5 text-[11px] font-bold text-cockpit-cyan transition active:scale-95"
+                          >
+                            Cluster
+                          </button>
+                        )}
                         {!hideWeaponsAmmo && matchingBins.length > 0 && (
                           <button
                             type="button"
@@ -722,6 +777,35 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                   <Plus className="h-4 w-4" />
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* IS / Clan skill presets */}
+          <div className="mb-4">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase text-slate-400">
+              <span>Skillset-Stufen</span>
+              <span className="rounded-full border border-cockpit-border bg-cockpit-bg px-2 py-0.5 font-mono text-cockpit-cyan">
+                {mechState.mech.techBase === 'Clan' ? 'Clan Standard 3/4' : 'Inner Sphere Standard 4/5'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {getPilotSkillPresets(mechState.mech.techBase).map((p) => {
+                const active = mechState.pilot.gunnery === p.gunnery && mechState.pilot.piloting === p.piloting;
+                return (
+                  <button
+                    key={p.tier}
+                    type="button"
+                    onClick={() => onSetPilotInfo({ gunnery: p.gunnery, piloting: p.piloting })}
+                    className={`min-h-[44px] rounded-lg border px-2 text-xs font-bold transition active:scale-95 ${
+                      active
+                        ? 'border-cockpit-cyan bg-cyan-900/50 text-cockpit-cyan'
+                        : 'border-cockpit-border bg-cockpit-bg text-slate-200 hover:border-cockpit-cyan'
+                    }`}
+                  >
+                    {p.label} <span className="font-mono">{p.gunnery}/{p.piloting}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

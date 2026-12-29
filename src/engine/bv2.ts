@@ -1,4 +1,5 @@
 import { findWeaponDef } from '../data/weapons';
+import type { PilotSkillPreset } from '../types/combat';
 import {
   ALL_ARMOR_ZONES,
   ALL_HIT_LOCATIONS,
@@ -6,7 +7,8 @@ import {
   type EngineType,
   type MechRecord,
   type MechWeaponMount,
-  type StructureType
+  type StructureType,
+  type TechBase
 } from '../types/mech';
 
 /**
@@ -339,4 +341,19 @@ export function calculateMechBv2(mech: MechRecord): Bv2CalculationResult {
     speedFactor: Math.round(speedFactor * 1000) / 1000,
     breakdown
   };
+}
+
+export function getDefaultPilotSkills(techBase?: TechBase): { gunnery: number; piloting: number } {
+  return techBase === 'Clan' ? { gunnery: 3, piloting: 4 } : { gunnery: 4, piloting: 5 };
+}
+
+export function getPilotSkillPresets(techBase?: TechBase): PilotSkillPreset[] {
+  const clan = techBase === 'Clan';
+  const o = clan ? 0 : 1;
+  return [
+    { tier: 'green', label: 'Green', gunnery: 4 + o, piloting: 5 + o },
+    { tier: 'regular', label: 'Regular', gunnery: 3 + o, piloting: 4 + o },
+    { tier: 'veteran', label: 'Veteran', gunnery: 2 + o, piloting: 3 + o },
+    { tier: 'elite', label: 'Elite', gunnery: 1 + o, piloting: 2 + o }
+  ];
 }

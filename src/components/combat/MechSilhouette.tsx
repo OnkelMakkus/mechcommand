@@ -227,7 +227,7 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
           <Shield className="h-4 w-4 text-cockpit-amber" />
-          <span>{isQuad ? 'Quad-Panzerung' : 'Panzerungs-Diagramm'}</span>
+          <span className="font-bt tracking-widest">{isQuad ? 'Quad-Panzerung' : 'Panzerungs-Diagramm'}</span>
         </div>
 
         <div
@@ -301,6 +301,21 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
               </feMerge>
             </filter>
           </defs>
+
+          {/* 80s targeting vector grid */}
+          <defs>
+            <pattern id="bt-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#22c55e" strokeWidth="0.5" opacity="0.18" />
+            </pattern>
+          </defs>
+          <rect x="0" y="0" width="360" height="404" fill="url(#bt-grid)" pointerEvents="none" />
+          <g stroke="#4ade80" strokeWidth="1.5" opacity="0.5" fill="none" pointerEvents="none">
+            <path d="M 2 14 L 2 2 L 14 2" />
+            <path d="M 346 2 L 358 2 L 358 14" />
+            <path d="M 2 390 L 2 402 L 14 402" />
+            <path d="M 346 402 L 358 402 L 358 390" />
+            <path d="M 172 202 L 188 202 M 180 194 L 180 210" />
+          </g>
 
           {/* Subtle cockpit grid lines */}
           <g stroke="#1e293b" strokeWidth="1" opacity="0.5">
@@ -395,7 +410,7 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
                   x={z.labelX}
                   y={z.labelY}
                   textAnchor="middle"
-                  className="pointer-events-none select-none font-black"
+                  className="pointer-events-none select-none font-bt"
                   fill={rearHighlight ? '#67e8f9' : '#f8fafc'}
                   fontSize={loc === 'HD' ? '13' : '15'}
                 >

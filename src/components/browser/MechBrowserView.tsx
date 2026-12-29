@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
+  Calendar,
   Check,
   ChevronDown,
   Download,
@@ -22,7 +23,8 @@ import type {
   TechBase,
   WeightClass
 } from '../../types/mech';
-import type { PhysicalMiniature } from '../../types/hangar';
+import { ERA_YEAR_PRESETS, type PhysicalMiniature } from '../../types/hangar';
+import { matchesYearFilter } from '../../engine/matchmaker';
 import { exportMtf, parseMtf } from '../../engine/mtf';
 import { exportMul, parseMul } from '../../engine/mul';
 
@@ -51,6 +53,8 @@ export interface MechBrowserViewProps {
 }
 
 const PAGE_SIZE = 40;
+const YEAR_FLOOR = 2439;
+const YEAR_CEILING = 3155;
 
 const WEIGHT_CLASSES: Array<{ id: WeightClass | 'ALL'; label: string }> = [
   { id: 'ALL', label: 'Alle Klassen' },
@@ -78,7 +82,14 @@ const ERAS: Array<EraTag | 'ALL'> = [
   'ilClan'
 ];
 
-type SortField = 'name' | 'bv2_asc' | 'bv2_desc' | 'tonnage_asc' | 'tonnage_desc';
+type SortField =
+  | 'name'
+  | 'bv2_asc'
+  | 'bv2_desc'
+  | 'tonnage_asc'
+  | 'tonnage_desc'
+  | 'year_asc'
+  | 'year_desc';
 
 export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
   catalog,
@@ -97,6 +108,9 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
   const [weightFilter, setWeightFilter] = useState<WeightClass | 'ALL'>('ALL');
   const [bvMin, setBvMin] = useState<string>('');
   const [bvMax, setBvMax] = useState<string>('');
+  const [yearMin, setYearMin] = useState<string>('');
+  const [yearMax, setYearMax] = useState<string>('');
+  const [includeEarlierYears, setIncludeEarlierYears] = useState<boolean>(true);
   const [onlyMyMiniatures, setOnlyMyMiniatures] = useState(false);
   const [onlyCustomMechs, setOnlyCustomMechs] = useState(false);
   const [sortBy, setSortBy] = useState<SortField>('name');
@@ -122,6 +136,9 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
     weightFilter,
     bvMin,
     bvMax,
+    yearMin,
+    yearMax,
+    includeEarlierYears,
     onlyMyMiniatures,
     onlyCustomMechs,
     sortBy
@@ -139,7 +156,6 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
   const combinedList = useMemo<MechCatalogSummary[]>(() => {
     const customSummaries: MechCatalogSummary[] = customMechs.map((cm) => {
       const totalArmor = Object.values(cm.armor).reduce((s, v) => s + v, 0);
-      // Group weapons into concise summary like "2× PPC", "1× LRM 15"
       const counts = new Map<string, number>();
       for (const w of cm.weapons) {
         counts.set(w.name, (counts.get(w.name) || 0) + 1);
@@ -170,7 +186,6 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
       };
     });
 
-    // Deduplicate if customMech id already appears in catalog prop
     const customIds = new Set(customSummaries.map((c) => c.id));
     const standardCatalog = catalog.filter((c) => !customIds.has(c.id));
     return [...customSummaries, ...standardCatalog];
@@ -205,6 +220,11 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
     const q = searchQuery.trim().toLowerCase();
     const minBvNum = bvMin.trim() ? Number(bvMin) : null;
     const maxBvNum = bvMax.trim() ? Number(bvMax) : null;
+    const minYearNum = yearMin.trim() ? Number(yearMin) : undefined;
+    const maxYearNum = yearMax.trim() ? Number(yearMax) : undefined;
+    const hasYearWindow =
+      (minYearNum !== undefined && !Number.isNaN(minYearNum)) ||
+      (maxYearNum !== undefined && !Number.isNaN(maxYearNum));
 
     const result = combinedList.filter((m) => {
       if (onlyCustomMechs && !m.isCustom) return false;
@@ -226,6 +246,17 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
         return false;
       }
 
+      if (
+        hasYearWindow &&
+        !matchesYearFilter(m.year, {
+          yearMin: minYearNum,
+          yearMax: maxYearNum,
+          includeEarlierYears
+        })
+      ) {
+        return false;
+      }
+
       if (minBvNum !== null && !Number.isNaN(minBvNum) && m.bv2 < minBvNum) {
         return false;
       }
@@ -237,11 +268,19 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
         const inName = m.fullName.toLowerCase().includes(q);
         const inChassis = m.chassis.toLowerCase().includes(q);
         const inModel = m.model.toLowerCase().includes(q);
+        const inYear = String(m.year).includes(q);
         const inRole = m.role ? m.role.toLowerCase().includes(q) : false;
         const inWeapons = m.weaponSummary.some((w) =>
           w.toLowerCase().includes(q)
         );
-        if (!inName && !inChassis && !inModel && !inRole && !inWeapons) {
+        if (
+          !inName &&
+          !inChassis &&
+          !inModel &&
+          !inYear &&
+          !inRole &&
+          !inWeapons
+        ) {
           return false;
         }
       }
@@ -250,7 +289,6 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
     });
 
     result.sort((a, b) => {
-      // Always keep Custom Mechs easy to spot when sorted by name
       switch (sortBy) {
         case 'bv2_asc':
           return a.bv2 - b.bv2;
@@ -260,6 +298,10 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
           return a.tonnage - b.tonnage || a.fullName.localeCompare(b.fullName);
         case 'tonnage_desc':
           return b.tonnage - a.tonnage || a.fullName.localeCompare(b.fullName);
+        case 'year_asc':
+          return a.year - b.year || a.fullName.localeCompare(b.fullName);
+        case 'year_desc':
+          return b.year - a.year || a.fullName.localeCompare(b.fullName);
         case 'name':
         default:
           return a.fullName.localeCompare(b.fullName);
@@ -272,13 +314,16 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
     bvMin,
     combinedList,
     eraFilter,
+    includeEarlierYears,
     onlyCustomMechs,
     onlyMyMiniatures,
     ownedChassisMap,
     searchQuery,
     sortBy,
     techFilter,
-    weightFilter
+    weightFilter,
+    yearMax,
+    yearMin
   ]);
 
   const visibleMechs = useMemo(
@@ -302,7 +347,6 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
       let importedCount = 0;
       for (const file of Array.from(files)) {
         const text = await file.text();
-        // Pre-validate with parseMtf before delegating
         const parsed = parseMtf(text);
         if (!parsed || !parsed.chassis) {
           throw new Error(`Ungültige MTF-Struktur in ${file.name}`);
@@ -336,7 +380,9 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
       const text = await file.text();
       const units = parseMul(text);
       if (!units || units.length === 0) {
-        throw new Error('Keine gültigen BattleMech-Einheiten in der .mul Datei gefunden.');
+        throw new Error(
+          'Keine gültigen BattleMech-Einheiten in der .mul Datei gefunden.'
+        );
       }
       await onImportMulFile(text);
       setStatusFeedback({
@@ -356,6 +402,20 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
     }
   };
 
+  const applyYearPreset = (presetId: string) => {
+    if (presetId === 'all') {
+      setYearMin('');
+      setYearMax('');
+      setEraFilter('ALL');
+      return;
+    }
+    const found = ERA_YEAR_PRESETS.find((p) => p.id === presetId);
+    if (!found) return;
+    setYearMin(String(found.yearMin));
+    setYearMax(String(found.yearMax));
+    setEraFilter('ALL');
+  };
+
   const resetAllFilters = () => {
     setSearchQuery('');
     setTechFilter('ALL');
@@ -363,6 +423,9 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
     setWeightFilter('ALL');
     setBvMin('');
     setBvMax('');
+    setYearMin('');
+    setYearMax('');
+    setIncludeEarlierYears(true);
     setOnlyMyMiniatures(false);
     setOnlyCustomMechs(false);
   };
@@ -374,6 +437,8 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
     weightFilter !== 'ALL' ||
     Boolean(bvMin.trim()) ||
     Boolean(bvMax.trim()) ||
+    Boolean(yearMin.trim()) ||
+    Boolean(yearMax.trim()) ||
     onlyMyMiniatures ||
     onlyCustomMechs;
 
@@ -444,7 +509,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
           <button
             type="button"
             onClick={() => setStatusFeedback(null)}
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
@@ -461,7 +526,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Suche Chassis, Modell, Waffe oder Rolle (z. B. WHM-6R, Timber Wolf, Gauss)..."
+              placeholder="Suche Chassis, Modell, Jahr, Waffe oder Rolle (z. B. WHM-6R, 3050, Timber Wolf)..."
               className="w-full min-h-[46px] pl-11 pr-10 rounded-lg bg-cockpit-bg border border-cockpit-border text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400"
             />
             {searchQuery && (
@@ -469,7 +534,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Suche löschen"
-                className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-400 hover:text-white"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -488,6 +553,8 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
               <option value="bv2_desc">BV2 absteigend</option>
               <option value="tonnage_asc">Tonnage (20t → 100t)</option>
               <option value="tonnage_desc">Tonnage (100t → 20t)</option>
+              <option value="year_asc">Einführungsjahr (älteste zuerst)</option>
+              <option value="year_desc">Einführungsjahr (neueste zuerst)</option>
             </select>
 
             <button
@@ -547,95 +614,166 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
           </div>
         </div>
 
-        {/* Detailed Filters (Always open on lg+, collapsible on mobile) */}
+        {/* Detailed Filters + Jahres-Range (Always open on lg+, collapsible on mobile) */}
         <div
           className={`${
-            showFiltersMobile ? 'grid' : 'hidden lg:grid'
-          } grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2 border-t border-cockpit-border/70`}
+            showFiltersMobile ? 'block' : 'hidden lg:block'
+          } space-y-3 pt-2 border-t border-cockpit-border/70`}
         >
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              Tech-Base
-            </label>
-            <select
-              value={techFilter}
-              onChange={(e) =>
-                setTechFilter(e.target.value as TechBase | 'ALL')
-              }
-              className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200"
-            >
-              {TECH_BASES.map((tb) => (
-                <option key={tb.id} value={tb.id}>
-                  {tb.label}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                Tech-Base
+              </label>
+              <select
+                value={techFilter}
+                onChange={(e) =>
+                  setTechFilter(e.target.value as TechBase | 'ALL')
+                }
+                className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200"
+              >
+                {TECH_BASES.map((tb) => (
+                  <option key={tb.id} value={tb.id}>
+                    {tb.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                Ära (Katalog-Tag)
+              </label>
+              <select
+                value={eraFilter}
+                onChange={(e) => setEraFilter(e.target.value as EraTag | 'ALL')}
+                className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200"
+              >
+                {ERAS.map((era) => (
+                  <option key={era} value={era}>
+                    {era === 'ALL' ? 'Alle Ären' : era}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                Gewichtsklasse
+              </label>
+              <select
+                value={weightFilter}
+                onChange={(e) =>
+                  setWeightFilter(e.target.value as WeightClass | 'ALL')
+                }
+                className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200"
+              >
+                {WEIGHT_CLASSES.map((wc) => (
+                  <option key={wc.id} value={wc.id}>
+                    {wc.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                BV2 Minimum
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={100}
+                value={bvMin}
+                onChange={(e) => setBvMin(e.target.value)}
+                placeholder="z. B. 800"
+                className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200 placeholder-slate-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                BV2 Maximum
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={100}
+                value={bvMax}
+                onChange={(e) => setBvMax(e.target.value)}
+                placeholder="z. B. 2500"
+                className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200 placeholder-slate-500"
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              Ära
-            </label>
-            <select
-              value={eraFilter}
-              onChange={(e) => setEraFilter(e.target.value as EraTag | 'ALL')}
-              className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200"
-            >
-              {ERAS.map((era) => (
-                <option key={era} value={era}>
-                  {era === 'ALL' ? 'Alle Ären' : era}
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* Year Range Filter Row (2439–3151+) */}
+          <div className="bg-cockpit-bg/60 border border-cockpit-border rounded-xl p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+                <Calendar className="w-4 h-4 text-amber-400" />
+                <span>Jahres-Zeitfenster ({YEAR_FLOOR}–3151+)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIncludeEarlierYears((v) => !v)}
+                className={`min-h-[44px] px-3 rounded-lg border text-xs font-bold transition-colors ${
+                  includeEarlierYears
+                    ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
+                    : 'bg-cockpit-panel border-cockpit-border text-slate-300'
+                }`}
+              >
+                Ältere Chassis zulassen: {includeEarlierYears ? 'EIN' : 'AUS'}
+              </button>
+            </div>
 
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              Gewichtsklasse
-            </label>
-            <select
-              value={weightFilter}
-              onChange={(e) =>
-                setWeightFilter(e.target.value as WeightClass | 'ALL')
-              }
-              className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200"
-            >
-              {WEIGHT_CLASSES.map((wc) => (
-                <option key={wc.id} value={wc.id}>
-                  {wc.label}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="number"
+                min={YEAR_FLOOR}
+                max={YEAR_CEILING}
+                value={yearMin}
+                onChange={(e) => setYearMin(e.target.value)}
+                placeholder="Von Jahr (z. B. 3025)"
+                aria-label="Von Jahr"
+                className="w-40 min-h-[44px] px-3 rounded-lg bg-cockpit-panel border border-cockpit-border text-sm text-slate-200 placeholder-slate-500"
+              />
+              <span className="text-slate-400 font-bold">–</span>
+              <input
+                type="number"
+                min={YEAR_FLOOR}
+                max={YEAR_CEILING}
+                value={yearMax}
+                onChange={(e) => setYearMax(e.target.value)}
+                placeholder="Bis Jahr (z. B. 3052)"
+                aria-label="Bis Jahr"
+                className="w-40 min-h-[44px] px-3 rounded-lg bg-cockpit-panel border border-cockpit-border text-sm text-amber-300 placeholder-slate-500"
+              />
 
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              BV2 Minimum
-            </label>
-            <input
-              type="number"
-              min={0}
-              step={100}
-              value={bvMin}
-              onChange={(e) => setBvMin(e.target.value)}
-              placeholder="z. B. 800"
-              className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200 placeholder-slate-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              BV2 Maximum
-            </label>
-            <input
-              type="number"
-              min={0}
-              step={100}
-              value={bvMax}
-              onChange={(e) => setBvMax(e.target.value)}
-              placeholder="z. B. 2500"
-              className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200 placeholder-slate-500"
-            />
+              <div className="flex flex-wrap gap-1.5">
+                {ERA_YEAR_PRESETS.map((preset) => {
+                  const isActive =
+                    preset.id === 'all'
+                      ? !yearMin && !yearMax
+                      : yearMin === String(preset.yearMin) &&
+                        yearMax === String(preset.yearMax);
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyYearPreset(preset.id)}
+                      className={`min-h-[44px] px-2.5 rounded-lg text-xs font-bold border transition-colors ${
+                        isActive
+                          ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                          : 'bg-cockpit-panel border-cockpit-border text-slate-300 hover:border-amber-400/50'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -684,6 +822,9 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                           <span className="text-sm font-bold text-amber-400">
                             {mech.model}
                           </span>
+                          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-cockpit-bg border border-cockpit-border text-amber-200">
+                            {mech.year}
+                          </span>
                           {mech.isCustom && (
                             <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300">
                               Custom
@@ -692,7 +833,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                         </div>
                         <div className="text-xs text-slate-400 mt-0.5">
                           {mech.tonnage}t {mech.weightClass} • {mech.techBase} •{' '}
-                          {mech.era} ({mech.year})
+                          {mech.era}
                         </div>
                       </div>
 
@@ -729,7 +870,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                           flashAction(`hangar-${mech.id}`);
                         }}
                         title="1 Miniatur dieses Chassis zum Hangar hinzufügen"
-                        className={`rounded-lg px-2 py-1.5 border flex items-center justify-center gap-1 font-bold transition-colors ${
+                        className={`min-h-[38px] rounded-lg px-2 py-1.5 border flex items-center justify-center gap-1 font-bold transition-colors ${
                           ownedInfo
                             ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
                             : 'bg-cockpit-bg border-cockpit-border text-slate-400 hover:text-slate-200'

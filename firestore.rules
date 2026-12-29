@@ -6,27 +6,39 @@ rules_version = '2';
 //
 // This security rules file assumes the following data structures:
 //
-// Collection: rooms
-// Document ID: {roomCode} — format "BT-XXXX" (matches ^BT-[0-9]{4}$)
-// Fields:
-//   - roomCode: string (required, immutable, must equal document ID {roomCode})
-//   - createdAt: number (required, immutable, > 0, epoch ms)
-//   - updatedAt: number (required, > 0, >= createdAt, monotonic on update, epoch ms)
-//   - teamAName: string (required, 0..60 chars)
-//   - teamBName: string (required, 0..60 chars)
-//   - hideOpponentInternals: bool (required)
-//   - mechs: list (required, max 24 entries; CombatMechState snapshots)
+// 1. Collection: rooms
+//    Document ID: {roomCode} — format "BT-XXXX" (matches ^BT-[0-9]{4}$)
+//    Fields:
+//      - roomCode: string (required, immutable, must equal document ID {roomCode})
+//      - createdAt: int|float (required, immutable, > 0, epoch ms)
+//      - updatedAt: int|float (required, > 0, >= createdAt, monotonic on update, epoch ms)
+//      - teamAName: string (required, 0..60 chars)
+//      - teamBName: string (required, 0..60 chars)
+//      - hideOpponentInternals: bool (required)
+//      - mechs: list (required, max 24 entries; CombatMechState snapshots)
 //
-// Notes:
-//   - No PII (email, phone, user profiles, credentials) is stored in /rooms.
-//   - Players share a 6-character room code (BT-XXXX) across Android & iPad.
-//   - Anonymous Auth is optional in the client (src/services/share.ts tries
-//     signInAnonymously and falls back gracefully if disabled in Firebase Console).
-//   - To require Anonymous Auth after enabling it in Firebase Console
-//     (Authentication -> Sign-in method -> Anonymous):
-//       1. Uncomment `isAuthenticated() &&` in the `get`, `create`, and `update`
-//          rules under `match /rooms/{roomCode}` below.
-//       2. Redeploy with: `firebase deploy --only firestore:rules`
+//    Notes:
+//      - No PII (email, phone, user profiles, credentials) is stored in /rooms.
+//      - Players share a 6-character room code (BT-XXXX) across Android & iPad.
+//      - Anonymous Auth is optional in the client (src/services/share.ts tries
+//        signInAnonymously and falls back gracefully if disabled in Firebase Console).
+//      - To require Anonymous Auth after enabling it in Firebase Console
+//        (Authentication -> Sign-in method -> Anonymous):
+//          1. Prepend `isAuthenticated() &&` in the `get`, `create`, and `update`
+//             rules under `match /rooms/{roomCode}` below.
+//          2. Redeploy with: `firebase deploy --only firestore:rules`
+//
+// 2. Collection: users/{uid}/data
+//    Document ID: {section} — one of: 'hangar', 'customMechs', 'templates', 'combatSession'
+//    Access: Strictly owner-only for authenticated, non-anonymous accounts
+//            (e.g., Google / Email-Password; excludes anonymous live-room guests).
+//    Fields:
+//      - items: list (required, max 500 entries; user-owned section records)
+//      - updatedAt: int|float (required, > 0, epoch ms)
+//
+//    Notes:
+//      - No parent /users/{uid} document is exposed or writable from clients.
+//      - Strict field allowlist prevents schema pollution and privilege escalation.
 //
 // ===============================================================
 
@@ -37,14 +49,33 @@ service cloud.firestore {
     // Helper Functions
     // ===============================================================
 
-    // Check if the user is authenticated (ready for Anonymous Auth hardening)
+    // Check if the user is authenticated
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    // Check if the user is authenticated with a non-anonymous account
+    // (keeps Google / Email accounts separated from anonymous live-room guests)
+    function isNonAnonymousUser() {
+      return isAuthenticated()
+        && 'firebase' in request.auth.token
+        && 'sign_in_provider' in request.auth.token.firebase
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Check if the non-anonymous authenticated user owns the target user path
+    function isOwner(userId) {
+      return isNonAnonymousUser() && request.auth.uid == userId;
     }
 
     // Validate room code format: BT-XXXX (4 digits)
     function isValidRoomCode(code) {
       return code is string && code.matches('^BT-[0-9]{4}$');
+    }
+
+    // Validate allowed per-user cloud sync section IDs
+    function isValidUserSection(section) {
+      return section in ['hangar', 'customMechs', 'templates', 'combatSession'];
     }
 
     // Validate required fields exist on the resulting document
@@ -72,6 +103,11 @@ service cloud.firestore {
       return val is list && val.size() <= maxSize;
     }
 
+    // Validate that a numeric value is a positive int or float
+    function isPositiveNumber(val) {
+      return (val is int || val is float) && val > 0;
+    }
+
     // ===============================================================
     // Domain Validators (called in BOTH create and update)
     // ===============================================================
@@ -92,15 +128,23 @@ service cloud.firestore {
         && isValidRoomCode(roomCode)
         && data.roomCode is string
         && data.roomCode == roomCode
-        && data.createdAt is number
-        && data.createdAt > 0
-        && data.updatedAt is number
-        && data.updatedAt > 0
+        && isPositiveNumber(data.createdAt)
+        && isPositiveNumber(data.updatedAt)
         && data.updatedAt >= data.createdAt
         && isValidString(data.teamAName, 0, 60)
         && isValidString(data.teamBName, 0, 60)
         && data.hideOpponentInternals is bool
         && isValidList(data.mechs, 24);
+    }
+
+    function isValidUserDataSection(data, section) {
+      let allowedFields = ['items', 'updatedAt'];
+
+      return isValidUserSection(section)
+        && hasRequiredFields(allowedFields)
+        && hasOnlyAllowedFields(allowedFields)
+        && isValidList(data.items, 500)
+        && isPositiveNumber(data.updatedAt);
     }
 
     // ===============================================================
@@ -129,6 +173,30 @@ service cloud.firestore {
 
       // Disallow deleting rooms from clients.
       allow delete: if false;
+    }
+
+    // ===============================================================
+    // Personal Cloud Sync Subcollection: /users/{uid}/data/{section}
+    // ===============================================================
+
+    match /users/{uid}/data/{section} {
+      // Allow the non-anonymous owner to read their own valid sync sections.
+      allow get: if isOwner(uid) && isValidUserSection(section);
+
+      // Allow the non-anonymous owner to list their own /data subcollection
+      // (only valid sections can ever be created/updated).
+      allow list: if isOwner(uid);
+
+      // Allow creating a valid sync section with strict schema validation.
+      allow create: if isOwner(uid)
+        && isValidUserDataSection(request.resource.data, section);
+
+      // Allow updating an existing sync section with full schema validation.
+      allow update: if isOwner(uid)
+        && isValidUserDataSection(request.resource.data, section);
+
+      // Allow the non-anonymous owner to delete their own valid sync sections.
+      allow delete: if isOwner(uid) && isValidUserSection(section);
     }
 
     // ===============================================================

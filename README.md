@@ -1,4 +1,4 @@
-# MekCommand – BattleTech Mobile Combat Tracker, Hangar & MechLab (PWA)
+# MechCommand – BattleTech Mobile Combat Tracker, Hangar & MechLab (PWA)
 
 Eine **Touch-First Progressive Web App (PWA)** für **Android (Pixel 6 & Lenovo Tablet)**, **Apple (iPad / iPhone)** und Desktop – optimiert für Classic BattleTech am Spieltisch.
 

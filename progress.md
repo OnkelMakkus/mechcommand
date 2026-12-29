@@ -1,4 +1,4 @@
-# MekCommand – Projektfortschritt
+# MechCommand – Projektfortschritt
 
 > Touch-First BattleTech PWA für Android (Pixel 6 & Lenovo Tablet) und Apple (iPad/iPhone) – Multi-Mech Combat Tracker, Physischer Miniaturen-Hangar & 1v1-Matchmaker, Live-Sharing (QR/Link + Firebase) sowie Custom-Mech-Lab (BV2) mit `.mtf`/`.mul`-Kompatibilität.
 
@@ -31,11 +31,11 @@
 - [x] **Firebase Live-Raum Setup:** Neues Projekt `mekcommand-live` angelegt, Web-App (`MekCommand PWA`) erstellt, sichere `firestore.rules` (nur `/rooms/BT-XXXX`, kein `list`/`delete`, strikte Typ-/Längenprüfung) deployed, `firebase.json`/`.firebaserc` angelegt und alle 6 `VITE_FIREBASE_*` Secrets im GitHub-Actions-Workflow verdrahtet.
 - [x] **Persönlicher 35-Miniaturen-Hangar & CSV-/Text-Import:** Alle 35 Miniaturen aus der persönlichen Sammlung (`src/data/defaultHangar.ts`) gegen den 4.105-Mech-Katalog verifiziert und als Erststart-Standard in IndexedDB hinterlegt; zusätzlich CSV-/Text-Bulk-Import & CSV-Export (`src/engine/hangarImport.ts` + UI-Modal in `HangarView.tsx`) inkl. IS/Clan-Alias-Auflösung gebaut (**20/20 Unit-Tests** & PWA-Build grün).
 
-## Geplante V2-Erweiterungen (Roadmap)
-- [x] **Hangar-Import & 35-Miniaturen-Bestand:** Vorbefüllte persönliche Sammlung (35 Minis) + CSV-/Text-Bulk-Import & Export *(bereits umgesetzt, lokal committbereit)*.
-- [ ] **Jahreszahl-Range & Ära-Filter:** Einstellbare Von–Bis-Jahres-Range (`2439–3151`) in Matchmaker & Browser.
-- [ ] **Firestore-Login & Cloud-Sync:** Synchronisation von Hangar (inkl. 35 Minis), Custom Mechs, Templates und Matches über eigene Geräte (zusätzlich zum Invite-Code).
-- [ ] **Kampfregeln & Modifikatoren:** GATOR To-Hit, Cluster-Hits-Tabelle (Raketen/Cluster-Treffer), Trefferzonen – abgeglichen mit dem Regelwerk-PDF in NotebookLM.
-- [ ] **Piloten-Skillsets (IS vs. Clan):** Standard-Defaults (`4/5` IS, `3/4` Clan) & Skill-Presets inkl. BV2-Anpassung.
-- [ ] **Gefechtsaufstellungs-Templates & Zufalls-Kategorien:** Speicherbare Aufstellungen + kategorisierte Random-Vorschläge aus dem eigenen Miniaturen-Hangar.
-- [ ] **80er-Jahre Retro-Optik:** Grün/Schwarz-Tactical-CRT-Look mit Gitternetzlinien und hoher Lesbarkeit auf Smartphone & Tablet.
+## Aktueller Ausbau (Taktik- & 80er-HUD-Meilenstein – läuft)
+- [x] **Hangar-Import & 35-Miniaturen-Bestand:** Vorbefüllte persönliche Sammlung (35 Minis) + CSV-/Text-Bulk-Import & Export (`f2191a1`).
+- [x] **80er-Jahre Tactical HUD & BattleTech Font (`theme-80s`, `claude-sonnet-5-5-low`):** Grün/Schwarz-CRT-Look mit Vektor-Gitternetz, `battletech-oldstyle.ttf` Font, Scanline- & Theme-Toggle.
+- [x] **Kampfregeln, Modifikatoren & IS/Clan-Skillsets (`combat-rules-pilot`, `claude-sonnet-5-5-low`):** GATOR To-Hit, Cluster-Hits (`2–30` inkl. Artemis IV/Narc & LRM-5er-Gruppen), Hit Locations, PSR & IS `4/5` vs. Clan `3/4` Defaults (36/36 Tests grün).
+- [x] **Jahreszahl-Range, Templates & Random-Kategorien (`era-templates-matchmaker`, `gemini-4-carbon-low`):** Von–Bis-Jahres-Range (`2439–3151`), Ära-Presets, speicherbare Lanzen/Sterne & 1v1-Templates, taktische Random-Kategorien.
+- [x] **Google-Login & persönlicher Firestore-Sync (`firebase-user-sync`, `gemini-4-carbon-low` + `firestore-rules-author`):** Offline-First Cloud-Sync (`/users/{uid}/data/*`) für Hangar, Custom Mechs, Templates & Gefechte + erweiterte `firestore.rules` auf `mekcommand-live` deployed.
+- [x] **Umbenennung zu MechCommand & App-Integration:** Komplettes Branding auf `MechCommand` umgestellt, alle 6 Module in `App.tsx` integriert, **7/7 Test-Suites (39/39 Tests)** & `tsc -b && vite build` grün.
+- [x] **Multi-Device Browser-Verifikation (Tablet `1180×820`, iPad Hochformat `768×1024`, iPhone `390×844`):** 0 Konsolenfehler; 80er-HUD + `BattleTechOldStyle` Font, 35-Mini-Hangar, Jahres-Range, `IS vs. Clan` Matchmaker, GATOR + Cluster-Treffer (`LRM 20` Wurf `8` → `12` Treffer, `5+5+2`), IS `4/5` / Clan `3/4` Presets, Vorlagen-Speichern, Account-Modal & Theme-Toggle bestanden; Header-Logo-Breite bei `390px`/`1180px` & Vorlagen-Button-Umbruch bei `768px` feingeschliffen.

@@ -1,19 +1,26 @@
 /** @type {import('tailwindcss').Config} */
+const v = (n) => `rgb(var(--cockpit-${n}) / <alpha-value>)`;
+
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       colors: {
         cockpit: {
-          bg: '#0b1120',
-          panel: '#111a2e',
-          card: '#18243f',
-          border: '#27385c',
-          amber: '#f59e0b',
-          cyan: '#38bdf8',
-          danger: '#ef4444',
-          ok: '#22c55e'
+          bg: v('bg'),
+          panel: v('panel'),
+          card: v('card'),
+          border: v('border'),
+          amber: v('amber'),
+          cyan: v('cyan'),
+          danger: v('danger'),
+          ok: v('ok'),
+          accent: v('accent')
         }
+      },
+      fontFamily: {
+        bt: ['"BattleTechOldStyle"', 'ui-monospace', 'monospace'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
       }
     }
   },

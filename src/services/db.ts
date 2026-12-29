@@ -3,6 +3,7 @@ import type { ForcePackPreset, PhysicalMiniature } from '../types/hangar';
 import type { MechRecord } from '../types/mech';
 import type { CombatMechState } from '../types/combat';
 import type { FirebaseConfigSettings } from '../types/session';
+import type { ForceTemplate } from '../types/templates';
 import { FORCE_PACK_PRESETS } from '../data/forcepacks';
 import { DEFAULT_HANGAR_MINIATURES } from '../data/defaultHangar';
 
@@ -22,6 +23,7 @@ export interface MekCommandBackupV1 {
   exportedAt: number;
   hangar: PhysicalMiniature[];
   customMechs: MechRecord[];
+  templates?: ForceTemplate[];
   combatSession?: CombatSessionRow | null;
   settings?: SettingRow[];
 }
@@ -30,6 +32,7 @@ export class MekCommandDB extends Dexie {
   hangar!: Table<PhysicalMiniature, string>;
   customMechs!: Table<MechRecord, string>;
   combatSession!: Table<CombatSessionRow, string>;
+  templates!: Table<ForceTemplate, string>;
   settings!: Table<SettingRow, string>;
 
   constructor() {
@@ -38,6 +41,13 @@ export class MekCommandDB extends Dexie {
       hangar: 'id, chassis, packSource',
       customMechs: 'id, chassis, model, fullName',
       combatSession: 'id',
+      settings: 'key'
+    });
+    this.version(2).stores({
+      hangar: 'id, chassis, packSource',
+      customMechs: 'id, chassis, model, fullName',
+      combatSession: 'id',
+      templates: 'id, kind, category, updatedAt',
       settings: 'key'
     });
   }
@@ -71,6 +81,22 @@ export async function saveMiniature(mini: PhysicalMiniature): Promise<void> {
 
 export async function deleteMiniature(id: string): Promise<void> {
   await db.hangar.delete(id);
+}
+
+export async function replaceHangar(items: PhysicalMiniature[]): Promise<void> {
+  await db.transaction('rw', [db.hangar, db.settings], async () => {
+    await db.hangar.clear();
+    const normalized = items.map((mini) => ({
+      ...mini,
+      id: mini.id || makeId('mini'),
+      chassis: mini.chassis.trim(),
+      quantity: Math.max(1, Math.floor(mini.quantity || 1))
+    }));
+    if (normalized.length > 0) {
+      await db.hangar.bulkPut(normalized);
+    }
+    await db.settings.put({ key: DEFAULT_HANGAR_SEEDED_KEY, value: true });
+  });
 }
 
 const DEFAULT_HANGAR_SEEDED_KEY = 'defaultHangarSeededV1';
@@ -191,6 +217,60 @@ export async function deleteCustomMech(id: string): Promise<void> {
   await db.customMechs.delete(id);
 }
 
+export async function replaceCustomMechs(items: MechRecord[]): Promise<void> {
+  await db.transaction('rw', db.customMechs, async () => {
+    await db.customMechs.clear();
+    const normalized = items.map((mech) => ({
+      ...mech,
+      id: mech.id || makeId('custom'),
+      isCustom: true
+    }));
+    if (normalized.length > 0) {
+      await db.customMechs.bulkPut(normalized);
+    }
+  });
+}
+
+// --- Templates Helpers ---
+
+export async function getTemplates(): Promise<ForceTemplate[]> {
+  const items = await db.templates.toArray();
+  return items.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+export async function saveTemplate(tpl: ForceTemplate): Promise<void> {
+  const now = Date.now();
+  const normalized: ForceTemplate = {
+    ...tpl,
+    id: tpl.id || makeId('tpl'),
+    name: tpl.name.trim() || 'Unbenanntes Template',
+    createdAt: tpl.createdAt || now,
+    updatedAt: tpl.updatedAt || now
+  };
+  await db.templates.put(normalized);
+}
+
+export async function deleteTemplate(id: string): Promise<void> {
+  await db.templates.delete(id);
+}
+
+export async function replaceTemplates(items: ForceTemplate[]): Promise<void> {
+  await db.transaction('rw', db.templates, async () => {
+    await db.templates.clear();
+    const now = Date.now();
+    const normalized = items.map((tpl) => ({
+      ...tpl,
+      id: tpl.id || makeId('tpl'),
+      name: tpl.name?.trim() || 'Unbenanntes Template',
+      createdAt: tpl.createdAt || now,
+      updatedAt: tpl.updatedAt || now
+    }));
+    if (normalized.length > 0) {
+      await db.templates.bulkPut(normalized);
+    }
+  });
+}
+
 // --- Combat Session Helpers ---
 
 export async function loadCombatSession(
@@ -284,18 +364,21 @@ export async function saveFirebaseConfig(
 // --- Full Backup Export / Import ---
 
 export async function exportFullBackupJson(): Promise<string> {
-  const [hangar, customMechs, combatSession, settings] = await Promise.all([
-    db.hangar.toArray(),
-    db.customMechs.toArray(),
-    db.combatSession.get('current'),
-    db.settings.toArray()
-  ]);
+  const [hangar, customMechs, templates, combatSession, settings] =
+    await Promise.all([
+      db.hangar.toArray(),
+      db.customMechs.toArray(),
+      db.templates.toArray(),
+      db.combatSession.get('current'),
+      db.settings.toArray()
+    ]);
 
   const payload: MekCommandBackupV1 = {
     version: 1,
     exportedAt: Date.now(),
     hangar,
     customMechs,
+    templates,
     combatSession: combatSession ?? null,
     settings
   };
@@ -306,6 +389,7 @@ export async function exportFullBackupJson(): Promise<string> {
 export async function importFullBackupJson(jsonText: string): Promise<{
   hangarCount: number;
   customMechsCount: number;
+  templatesCount: number;
   restoredCombat: boolean;
 }> {
   const parsed = JSON.parse(jsonText) as Partial<MekCommandBackupV1>;
@@ -315,12 +399,14 @@ export async function importFullBackupJson(jsonText: string): Promise<{
 
   const hangar = Array.isArray(parsed.hangar) ? parsed.hangar : [];
   const customMechs = Array.isArray(parsed.customMechs) ? parsed.customMechs : [];
+  const hasTemplatesField = Array.isArray(parsed.templates);
+  const templates = hasTemplatesField ? parsed.templates! : [];
   const settings = Array.isArray(parsed.settings) ? parsed.settings : [];
   const combatSession = parsed.combatSession ?? null;
 
   await db.transaction(
     'rw',
-    [db.hangar, db.customMechs, db.combatSession, db.settings],
+    [db.hangar, db.customMechs, db.templates, db.combatSession, db.settings],
     async () => {
       await db.hangar.clear();
       if (hangar.length > 0) {
@@ -330,6 +416,13 @@ export async function importFullBackupJson(jsonText: string): Promise<{
       await db.customMechs.clear();
       if (customMechs.length > 0) {
         await db.customMechs.bulkPut(customMechs);
+      }
+
+      if (hasTemplatesField) {
+        await db.templates.clear();
+        if (templates.length > 0) {
+          await db.templates.bulkPut(templates);
+        }
       }
 
       if (combatSession && Array.isArray(combatSession.mechs)) {
@@ -358,9 +451,14 @@ export async function importFullBackupJson(jsonText: string): Promise<{
     }
   );
 
+  const finalTemplatesCount = hasTemplatesField
+    ? templates.length
+    : await db.templates.count();
+
   return {
     hangarCount: hangar.length,
     customMechsCount: customMechs.length,
+    templatesCount: finalTemplatesCount,
     restoredCombat: Boolean(combatSession && Array.isArray(combatSession.mechs))
   };
 }

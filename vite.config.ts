@@ -10,8 +10,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'MekCommand – BattleTech Combat Tracker & Hangar',
-        short_name: 'MekCommand',
+        name: 'MechCommand – BattleTech Combat Tracker & Hangar',
+        short_name: 'MechCommand',
         description:
           'Touch-First BattleTech Multi-Mech Combat Tracker, 1v1 Miniatures Matchmaker & Custom MechLab (BV2)',
         theme_color: '#0b1120',
@@ -29,7 +29,7 @@ export default defineConfig({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}', 'data/catalog-index.json'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,ttf}', 'data/catalog-index.json'],
         globIgnores: ['**/mechs-full.json', '**/chunks/**'],
         runtimeCaching: [
           {
