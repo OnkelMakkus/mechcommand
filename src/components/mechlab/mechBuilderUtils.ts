@@ -20,6 +20,7 @@ import {
 } from '../../types/mech';
 import { WEAPON_DEFS } from '../../data/weapons';
 import { calculateMechBv2 } from '../../engine/bv2';
+import type { Language } from '../../i18n/I18nContext';
 
 export interface MechBuilderValidationResult {
   mech: MechRecord;
@@ -129,6 +130,17 @@ export const STANDARD_ENGINE_WEIGHTS: Record<number, number> = {
   400: 52.5
 };
 
+export const LOCATION_LABELS_EN: Record<HitLocation, string> = {
+  HD: 'Head (HD)',
+  CT: 'Center Torso (CT)',
+  LT: 'Left Torso (LT)',
+  RT: 'Right Torso (RT)',
+  LA: 'Left Arm (LA)',
+  RA: 'Right Arm (RA)',
+  LL: 'Left Leg (LL)',
+  RL: 'Right Leg (RL)'
+};
+
 export const LOCATION_LABELS_DE: Record<HitLocation, string> = {
   HD: 'Kopf (HD)',
   CT: 'Mittlerer Torso (CT)',
@@ -138,6 +150,20 @@ export const LOCATION_LABELS_DE: Record<HitLocation, string> = {
   RA: 'Rechter Arm (RA)',
   LL: 'Linkes Bein (LL)',
   RL: 'Rechtes Bein (RL)'
+};
+
+export const ARMOR_ZONE_LABELS_EN: Record<ArmorZone, string> = {
+  HD: 'Head (HD)',
+  CT: 'Center Torso Front (CT)',
+  CTR: 'Center Torso Rear (CTR)',
+  LT: 'Left Torso Front (LT)',
+  LTR: 'Left Torso Rear (LTR)',
+  RT: 'Right Torso Front (RT)',
+  RTR: 'Right Torso Rear (RTR)',
+  LA: 'Left Arm (LA)',
+  RA: 'Right Arm (RA)',
+  LL: 'Left Leg (LL)',
+  RL: 'Right Leg (RL)'
 };
 
 export const ARMOR_ZONE_LABELS_DE: Record<ArmorZone, string> = {
@@ -153,6 +179,14 @@ export const ARMOR_ZONE_LABELS_DE: Record<ArmorZone, string> = {
   LL: 'Linkes Bein (LL)',
   RL: 'Rechtes Bein (RL)'
 };
+
+export function getLocationLabel(loc: HitLocation, lang: Language = 'en'): string {
+  return lang === 'de' ? LOCATION_LABELS_DE[loc] : LOCATION_LABELS_EN[loc];
+}
+
+export function getArmorZoneLabel(zone: ArmorZone, lang: Language = 'en'): string {
+  return lang === 'de' ? ARMOR_ZONE_LABELS_DE[zone] : ARMOR_ZONE_LABELS_EN[zone];
+}
 
 export const LOCATION_SLOT_CAPACITY: Record<HitLocation, number> = {
   HD: 6,
@@ -493,13 +527,22 @@ function deriveRulesLevel(draft: MechRecord): RulesLevel {
  * Rebuilds critical slots, recalculates derived movement, armor/structure tables,
  * tonnage, BV2, and validates BattleTech construction rules (20–100t, IntroTech & Standard).
  */
-export function buildAndValidateMech(input: MechRecord): MechBuilderValidationResult {
+export function buildAndValidateMech(
+  input: MechRecord,
+  lang: Language = 'en'
+): MechBuilderValidationResult {
+  const tr = (en: string, de: string) => (lang === 'de' ? de : en);
   const errors: string[] = [];
   const warnings: string[] = [];
 
   const tonnage = Math.max(20, Math.min(100, Math.round(input.tonnage / 5) * 5));
   if (input.tonnage < 20 || input.tonnage > 100 || input.tonnage % 5 !== 0) {
-    errors.push(`Ungültige Tonnage (${input.tonnage}t). Erlaubt sind 20–100t in 5t-Schritten.`);
+    errors.push(
+      tr(
+        `Invalid tonnage (${input.tonnage}t). Allowed: 20–100t in 5t increments.`,
+        `Ungültige Tonnage (${input.tonnage}t). Erlaubt sind 20–100t in 5t-Schritten.`
+      )
+    );
   }
 
   const walkMP = Math.max(1, Math.floor(input.walkMP || 1));
@@ -509,16 +552,29 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
 
   if (engineRating < 100 || engineRating > 400) {
     errors.push(
-      `Reaktor-Rating ${engineRating} liegt außerhalb des gültigen Bereichs (100–400). Bitte Geh-MP oder Tonnage anpassen.`
+      tr(
+        `Engine rating ${engineRating} is outside the valid range (100–400). Adjust Walk MP or Tonnage.`,
+        `Reaktor-Rating ${engineRating} liegt außerhalb des gültigen Bereichs (100–400). Bitte Geh-MP oder Tonnage anpassen.`
+      )
     );
   }
 
   if (jumpMP > walkMP) {
-    errors.push(`Sprung-MP (${jumpMP}) darf Geh-MP (${walkMP}) nicht überschreiten.`);
+    errors.push(
+      tr(
+        `Jump MP (${jumpMP}) cannot exceed Walk MP (${walkMP}).`,
+        `Sprung-MP (${jumpMP}) darf Geh-MP (${walkMP}) nicht überschreiten.`
+      )
+    );
   }
 
   if (input.heatSinksCount < 10) {
-    errors.push(`Mindestens 10 Wärmetauscher erforderlich (aktuell: ${input.heatSinksCount}).`);
+    errors.push(
+      tr(
+        `At least 10 Heat Sinks required (current: ${input.heatSinksCount}).`,
+        `Mindestens 10 Wärmetauscher erforderlich (aktuell: ${input.heatSinksCount}).`
+      )
+    );
   }
 
   const structureTable = INTERNAL_STRUCTURE_TABLE[tonnage] ?? INTERNAL_STRUCTURE_TABLE[50];
@@ -540,27 +596,44 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
   };
 
   if (armor.HD > maxArmor.HD) {
-    errors.push(`Kopf-Panzerung (${armor.HD}) überschreitet Maximum (${maxArmor.HD}).`);
+    errors.push(
+      tr(
+        `Head armor (${armor.HD}) exceeds maximum (${maxArmor.HD}).`,
+        `Kopf-Panzerung (${armor.HD}) überschreitet Maximum (${maxArmor.HD}).`
+      )
+    );
   }
   if (armor.CT + armor.CTR > maxArmor.CT) {
     errors.push(
-      `Mittlerer Torso Front+Heck (${armor.CT + armor.CTR}) überschreitet Maximum (${maxArmor.CT}).`
+      tr(
+        `Center Torso Front+Rear armor (${armor.CT + armor.CTR}) exceeds maximum (${maxArmor.CT}).`,
+        `Mittlerer Torso Front+Heck (${armor.CT + armor.CTR}) überschreitet Maximum (${maxArmor.CT}).`
+      )
     );
   }
   if (armor.LT + armor.LTR > maxArmor.LT) {
     errors.push(
-      `Linker Torso Front+Heck (${armor.LT + armor.LTR}) überschreitet Maximum (${maxArmor.LT}).`
+      tr(
+        `Left Torso Front+Rear armor (${armor.LT + armor.LTR}) exceeds maximum (${maxArmor.LT}).`,
+        `Linker Torso Front+Heck (${armor.LT + armor.LTR}) überschreitet Maximum (${maxArmor.LT}).`
+      )
     );
   }
   if (armor.RT + armor.RTR > maxArmor.RT) {
     errors.push(
-      `Rechter Torso Front+Heck (${armor.RT + armor.RTR}) überschreitet Maximum (${maxArmor.RT}).`
+      tr(
+        `Right Torso Front+Rear armor (${armor.RT + armor.RTR}) exceeds maximum (${maxArmor.RT}).`,
+        `Rechter Torso Front+Heck (${armor.RT + armor.RTR}) überschreitet Maximum (${maxArmor.RT}).`
+      )
     );
   }
   for (const limb of ['LA', 'RA', 'LL', 'RL'] as const) {
     if (armor[limb] > maxArmor[limb]) {
       errors.push(
-        `${LOCATION_LABELS_DE[limb]} Panzerung (${armor[limb]}) überschreitet Maximum (${maxArmor[limb]}).`
+        tr(
+          `${getLocationLabel(limb, lang)} armor (${armor[limb]}) exceeds maximum (${maxArmor[limb]}).`,
+          `${LOCATION_LABELS_DE[limb]} Panzerung (${armor[limb]}) überschreitet Maximum (${maxArmor[limb]}).`
+        )
       );
     }
   }
@@ -717,7 +790,10 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
 
     if (w.rear && w.location !== 'CT' && w.location !== 'LT' && w.location !== 'RT') {
       errors.push(
-        `Waffe "${w.name}" in ${w.location}: Rückseiten-Montage ist nur in Torso-Zonen (CT/LT/RT) erlaubt.`
+        tr(
+          `Weapon "${w.name}" in ${w.location}: Rear-facing mount is only permitted in torso locations (CT/LT/RT).`,
+          `Waffe "${w.name}" in ${w.location}: Rückseiten-Montage ist nur in Torso-Zonen (CT/LT/RT) erlaubt.`
+        )
       );
     }
 
@@ -727,7 +803,10 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
       def.techBase !== input.techBase
     ) {
       errors.push(
-        `Waffe "${w.name}" (${def.techBase}) passt nicht zur gewählten Tech-Basis (${input.techBase}).`
+        tr(
+          `Weapon "${w.name}" (${def.techBase}) does not match selected Tech Base (${input.techBase}).`,
+          `Waffe "${w.name}" (${def.techBase}) passt nicht zur gewählten Tech-Basis (${input.techBase}).`
+        )
       );
     }
 
@@ -743,7 +822,10 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
 
     if (!allocated) {
       errors.push(
-        `Nicht genügend kritische Slots in ${LOCATION_LABELS_DE[w.location]} für "${w.name}" (${slotCount} benötigt).`
+        tr(
+          `Insufficient critical slots in ${getLocationLabel(w.location, lang)} for "${w.name}" (${slotCount} required).`,
+          `Nicht genügend kritische Slots in ${LOCATION_LABELS_DE[w.location]} für "${w.name}" (${slotCount} benötigt).`
+        )
       );
     }
 
@@ -773,7 +855,10 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
 
     if (!allocated) {
       errors.push(
-        `Kein freier Slot in ${LOCATION_LABELS_DE[bin.location]} für Munition "${bin.ammoType}".`
+        tr(
+          `No free critical slot in ${getLocationLabel(bin.location, lang)} for ammo "${bin.ammoType}".`,
+          `Kein freier Slot in ${LOCATION_LABELS_DE[bin.location]} für Munition "${bin.ammoType}".`
+        )
       );
     }
 
@@ -794,7 +879,12 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
         crittable: false
       }));
       if (!allocated) {
-        errors.push(`Kein freier Slot in ${LOCATION_LABELS_DE[loc]} für CASE.`);
+        errors.push(
+          tr(
+            `No free critical slot in ${getLocationLabel(loc, lang)} for CASE.`,
+            `Kein freier Slot in ${LOCATION_LABELS_DE[loc]} für CASE.`
+          )
+        );
       }
     }
   }
@@ -830,7 +920,10 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
     }
     if (placedJJ < jumpMP) {
       errors.push(
-        `Nicht genügend freie Bein-/Torso-Slots für ${jumpMP} Sprungdüsen (nur ${placedJJ} platzierbar).`
+        tr(
+          `Insufficient free leg/torso critical slots for ${jumpMP} Jump Jets (only ${placedJJ} fits).`,
+          `Nicht genügend freie Bein-/Torso-Slots für ${jumpMP} Sprungdüsen (nur ${placedJJ} platzierbar).`
+        )
       );
     }
   }
@@ -875,7 +968,10 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
   if (placedSinks < hsStats.externalCount) {
     const missing = hsStats.externalCount - placedSinks;
     errors.push(
-      `Nicht genügend zusammenhängende Slots für ${missing} externe(n) ${hsDisplayName} (${hsStats.slotsPerSink} Slot(s) pro Stück benötigt).`
+      tr(
+        `Insufficient contiguous critical slots for ${missing} external ${hsDisplayName}(s) (${hsStats.slotsPerSink} slot(s) per sink required).`,
+        `Nicht genügend zusammenhängende Slots für ${missing} externe(n) ${hsDisplayName} (${hsStats.slotsPerSink} Slot(s) pro Stück benötigt).`
+      )
     );
   }
 
@@ -912,7 +1008,10 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
     const placedEndo = distributeStructureArmorSlots(endoSlots, 'Endo Steel');
     if (placedEndo < endoSlots) {
       errors.push(
-        `Endo-Stahl benötigt ${endoSlots} freie kritische Slots (nur ${placedEndo} verfügbar).`
+        tr(
+          `Endo Steel requires ${endoSlots} free critical slots (only ${placedEndo} available).`,
+          `Endo-Stahl benötigt ${endoSlots} freie kritische Slots (nur ${placedEndo} verfügbar).`
+        )
       );
     }
   }
@@ -921,7 +1020,10 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
     const placedFerro = distributeStructureArmorSlots(ferroSlots, 'Ferro-Fibrous');
     if (placedFerro < ferroSlots) {
       errors.push(
-        `Ferro-Faser benötigt ${ferroSlots} freie kritische Slots (nur ${placedFerro} verfügbar).`
+        tr(
+          `Ferro-Fibrous requires ${ferroSlots} free critical slots (only ${placedFerro} available).`,
+          `Ferro-Faser benötigt ${ferroSlots} freie kritische Slots (nur ${placedFerro} verfügbar).`
+        )
       );
     }
   }
@@ -937,7 +1039,7 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
     RL: getFreeSlotIndices('RL').length
   };
 
-  const chassis = input.chassis.trim() || 'Unbenannt';
+  const chassis = input.chassis.trim() || tr('Unnamed', 'Unbenannt');
   const model = input.model.trim() || 'CUSTOM-1';
   const fullName = `${chassis} ${model}`.trim();
 
@@ -971,14 +1073,22 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
 
   if (usedTonnage > tonnage + 1e-6) {
     errors.push(
-      `Übergewicht: ${usedTonnage.toFixed(1)}t verwendet von maximal ${tonnage.toFixed(1)}t (${Math.abs(remainingTonnage).toFixed(1)}t zu viel).`
+      tr(
+        `Overweight: ${usedTonnage.toFixed(1)}t used of ${tonnage.toFixed(1)}t max (${Math.abs(remainingTonnage).toFixed(1)}t overweight).`,
+        `Übergewicht: ${usedTonnage.toFixed(1)}t verwendet von maximal ${tonnage.toFixed(1)}t (${Math.abs(remainingTonnage).toFixed(1)}t zu viel).`
+      )
     );
   } else if (remainingTonnage >= 0.5) {
-    warnings.push(`${remainingTonnage.toFixed(1)}t ungenutzte Tonnage verfügbar.`);
+    warnings.push(
+      tr(
+        `${remainingTonnage.toFixed(1)}t unused tonnage remaining.`,
+        `${remainingTonnage.toFixed(1)}t ungenutzte Tonnage verfügbar.`
+      )
+    );
   }
 
   if (normalizedWeapons.length === 0) {
-    warnings.push('Keine Waffen montiert.');
+    warnings.push(tr('No weapons mounted.', 'Keine Waffen montiert.'));
   }
 
   // Warn if ammo-using weapon has no matching ammo bin
@@ -1001,13 +1111,18 @@ export function buildAndValidateMech(input: MechRecord): MechBuilderValidationRe
         return bClean.includes(baseKey) || (w.ammoType && bClean.includes(w.ammoType.toLowerCase()));
       });
       if (!hasMatchingAmmo) {
-        warnings.push(`Waffe "${w.name}" hat keine passende Munition an Bord.`);
+        warnings.push(
+          tr(
+            `Weapon "${w.name}" has no matching ammo bin installed.`,
+            `Waffe "${w.name}" hat keine passende Munition an Bord.`
+          )
+        );
       }
     }
   }
 
   if (getTotalArmorPoints(armor) === 0) {
-    warnings.push('Keine Panzerung zugewiesen.');
+    warnings.push(tr('No armor allocated.', 'Keine Panzerung zugewiesen.'));
   }
 
   const bvResult = calculateMechBv2(candidateMech);

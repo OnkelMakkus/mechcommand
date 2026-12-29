@@ -41,6 +41,7 @@ import {
   getMatchingVariantsForMini,
   recalculateMatchup
 } from '../../engine/matchmaker';
+import { useI18n } from '../../i18n/I18nContext';
 
 export interface MatchmakerViewProps {
   hangar: PhysicalMiniature[];
@@ -73,66 +74,136 @@ const BV_PRESETS = [3000, 4000, 5000, 6000, 8000];
 
 const FORMATION_PRESETS: Array<{
   id: string;
-  label: string;
+  labelEn: string;
+  labelDe: string;
   a: number;
   b: number;
 }> = [
-  { id: '1v1', label: '1v1 Solaris', a: 1, b: 1 },
-  { id: '2v2', label: '2v2 Duell', a: 2, b: 2 },
-  { id: '3v3', label: '3v3 Scharmützel', a: 3, b: 3 },
-  { id: '4v4', label: '4v4 Lanze', a: 4, b: 4 },
-  { id: '4v5', label: '4v5 Lanze vs. Stern', a: 4, b: 5 },
-  { id: '5v5', label: '5v5 Stern', a: 5, b: 5 }
+  { id: '1v1', labelEn: '1v1 Solaris', labelDe: '1v1 Solaris', a: 1, b: 1 },
+  { id: '2v2', labelEn: '2v2 Duel', labelDe: '2v2 Duell', a: 2, b: 2 },
+  { id: '3v3', labelEn: '3v3 Skirmish', labelDe: '3v3 Scharmützel', a: 3, b: 3 },
+  { id: '4v4', labelEn: '4v4 Lance', labelDe: '4v4 Lanze', a: 4, b: 4 },
+  { id: '4v5', labelEn: '4v5 Lance vs. Star', labelDe: '4v5 Lanze vs. Stern', a: 4, b: 5 },
+  { id: '5v5', labelEn: '5v5 Star', labelDe: '5v5 Stern', a: 5, b: 5 }
 ];
 
 const TACTICAL_CATEGORIES: Array<{
   id: TacticalCategory;
-  label: string;
-  hint: string;
+  labelEn: string;
+  labelDe: string;
+  hintEn: string;
+  hintDe: string;
 }> = [
-  { id: 'balanced', label: 'Ausgewogen', hint: 'Gemischte Klassen & Rollen' },
-  { id: 'scout', label: 'Aufklärung/Scout', hint: 'Schnelle Light/Medium Mechs' },
-  { id: 'brawler', label: 'Brawler', hint: 'Starke Panzerung & Nahkampf-Feuerkraft' },
-  { id: 'fire-support', label: 'Fire Support', hint: 'LRM, PPC, Gauss & Langstrecke' },
-  { id: 'urban', label: 'Stadtkampf', hint: 'Jump Jets & AC/20 / SRM Punch' },
-  { id: 'heavy-assault', label: 'Schwerer Sturm', hint: 'Heavy & Assault (60–100t)' },
-  { id: 'is-vs-clan', label: 'IS vs. Clan', hint: 'IS (4/5) gegen Clan (3/4) BV2-balanciert' },
-  { id: 'solaris', label: 'Solaris Duell', hint: 'Arena-Duelle (hohe Feuerkraft/Panzerung)' }
+  {
+    id: 'balanced',
+    labelEn: 'Balanced',
+    labelDe: 'Ausgewogen',
+    hintEn: 'Mixed weight classes & battlefield roles',
+    hintDe: 'Gemischte Klassen & Rollen'
+  },
+  {
+    id: 'scout',
+    labelEn: 'Recon / Scout',
+    labelDe: 'Aufklärung/Scout',
+    hintEn: 'Fast Light & Medium Mechs',
+    hintDe: 'Schnelle Light/Medium Mechs'
+  },
+  {
+    id: 'brawler',
+    labelEn: 'Brawler',
+    labelDe: 'Brawler',
+    hintEn: 'Heavy armor & close-range firepower',
+    hintDe: 'Starke Panzerung & Nahkampf-Feuerkraft'
+  },
+  {
+    id: 'fire-support',
+    labelEn: 'Fire Support / Sniper',
+    labelDe: 'Fire Support',
+    hintEn: 'LRM, PPC, Gauss & long-range fire',
+    hintDe: 'LRM, PPC, Gauss & Langstrecke'
+  },
+  {
+    id: 'urban',
+    labelEn: 'Urban / Jump',
+    labelDe: 'Stadtkampf',
+    hintEn: 'Jump Jets & AC/20 / SRM punch',
+    hintDe: 'Jump Jets & AC/20 / SRM Punch'
+  },
+  {
+    id: 'heavy-assault',
+    labelEn: 'Heavy Assault',
+    labelDe: 'Schwerer Sturm',
+    hintEn: 'Heavy & Assault Mechs (60–100t)',
+    hintDe: 'Heavy & Assault (60–100t)'
+  },
+  {
+    id: 'is-vs-clan',
+    labelEn: 'IS vs. Clan',
+    labelDe: 'IS vs. Clan',
+    hintEn: 'IS (4/5) vs. Clan (3/4) BV2-balanced',
+    hintDe: 'IS (4/5) gegen Clan (3/4) BV2-balanciert'
+  },
+  {
+    id: 'solaris',
+    labelEn: 'Solaris Duel',
+    labelDe: 'Solaris Duell',
+    hintEn: 'Arena duels (high firepower & armor)',
+    hintDe: 'Arena-Duelle (hohe Feuerkraft/Panzerung)'
+  }
 ];
 
 const TECH_OPTIONS: Array<{
   id: string;
-  label: string;
+  labelEn: string;
+  labelDe: string;
   bases: TechBase[];
 }> = [
-  { id: 'IS', label: 'Inner Sphere', bases: ['Inner Sphere'] },
-  { id: 'CLAN', label: 'Clan', bases: ['Clan'] },
+  { id: 'IS', labelEn: 'Inner Sphere', labelDe: 'Inner Sphere', bases: ['Inner Sphere'] },
+  { id: 'CLAN', labelEn: 'Clan', labelDe: 'Clan', bases: ['Clan'] },
   {
     id: 'MIXED',
-    label: 'Mixed (Alle)',
+    labelEn: 'Mixed (All)',
+    labelDe: 'Mixed (Alle)',
     bases: ['Inner Sphere', 'Clan', 'Mixed']
   }
 ];
 
-function getPilotPresetsForTech(techBase?: TechBase): Array<{
+function getPilotPresetsForTech(
+  techBase: TechBase | undefined,
+  tr: (en: string, de: string) => string
+): Array<{
   label: string;
   g: number;
   p: number;
 }> {
   if (techBase === 'Clan') {
     return [
-      { label: 'Grün 4/5', g: 4, p: 5 },
-      { label: 'Clan Std 3/4', g: 3, p: 4 },
-      { label: 'Vet 2/3', g: 2, p: 3 },
-      { label: 'Elite 1/2', g: 1, p: 2 }
+      { label: tr('Green 4/5', 'Grün 4/5'), g: 4, p: 5 },
+      { label: tr('Clan Reg 3/4', 'Clan Std 3/4'), g: 3, p: 4 },
+      { label: tr('Vet 2/3', 'Vet 2/3'), g: 2, p: 3 },
+      { label: tr('Elite 1/2', 'Elite 1/2'), g: 1, p: 2 }
     ];
   }
   return [
-    { label: 'Grün 5/6', g: 5, p: 6 },
-    { label: 'IS Std 4/5', g: 4, p: 5 },
-    { label: 'Vet 3/4', g: 3, p: 4 },
-    { label: 'Elite 2/3', g: 2, p: 3 }
+    { label: tr('Green 5/6', 'Grün 5/6'), g: 5, p: 6 },
+    { label: tr('IS Reg 4/5', 'IS Std 4/5'), g: 4, p: 5 },
+    { label: tr('Vet 3/4', 'Vet 3/4'), g: 3, p: 4 },
+    { label: tr('Elite 2/3', 'Elite 2/3'), g: 2, p: 3 }
   ];
+}
+
+function translateMatchmakerWarning(
+  warning: string,
+  tr: (en: string, de: string) => string
+): string {
+  const mDiff = warning.match(/^BV2-Abweichung liegt bei (.+)% \(Ziel ±(.+)%\)\.$/);
+  if (mDiff) {
+    return tr(
+      `BV2 difference is ${mDiff[1]}% (target ±${mDiff[2]}%).`,
+      warning
+    );
+  }
+  return warning;
 }
 
 function matchedUnitToTemplateEntry(
@@ -162,6 +233,18 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
   onGoToHangar,
   onSaveTemplate
 }) => {
+  const { lang, tr } = useI18n();
+  const numLocale = lang === 'de' ? 'de-DE' : 'en-US';
+
+  const getCatLabel = (catId: TacticalCategory): string => {
+    const found = TACTICAL_CATEGORIES.find((c) => c.id === catId);
+    return found ? tr(found.labelEn, found.labelDe) : tr('Balanced', 'Ausgewogen');
+  };
+  const getCatHint = (catId: TacticalCategory): string => {
+    const found = TACTICAL_CATEGORIES.find((c) => c.id === catId);
+    return found ? tr(found.hintEn, found.hintDe) : '';
+  };
+
   const [targetBv2, setTargetBv2] = useState<number>(5000);
   const [teamASize, setTeamASize] = useState<number>(4);
   const [teamBSize, setTeamBSize] = useState<number>(4);
@@ -299,7 +382,10 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
     const needed = teamASize + teamBSize;
     if (sourcePool === 'hangar' && activePhysicalMinis < needed) {
       setGenerationError(
-        `Für eine ${teamASize}v${teamBSize}-Aufstellung aus deinem Hangar werden mindestens ${needed} einsatzbereite Miniaturen benötigt (aktuell: ${activePhysicalMinis}${underConstructionMinis > 0 && excludeUnderConstruction ? `, ${underConstructionMinis} in Werft/Under Construction ausgeblendet` : ''}). Aktiviere „Werft-Minis zulassen“ oder wechsle auf „Gesamtkatalog“.`
+        tr(
+          `A ${teamASize}v${teamBSize} formation from your hangar requires at least ${needed} Ready miniatures (currently: ${activePhysicalMinis}${underConstructionMinis > 0 && excludeUnderConstruction ? `, ${underConstructionMinis} hidden as Under Construction // MechBay (N/A)` : ''}). Enable "Include Under Construction" or switch to "Full Catalog".`,
+          `Für eine ${teamASize}v${teamBSize}-Aufstellung aus deinem Hangar werden mindestens ${needed} einsatzbereite Miniaturen benötigt (aktuell: ${activePhysicalMinis}${underConstructionMinis > 0 && excludeUnderConstruction ? `, ${underConstructionMinis} in Werft/Under Construction ausgeblendet` : ''}). Aktiviere „Werft-Minis zulassen“ oder wechsle auf „Gesamtkatalog“.`
+        )
       );
       return;
     }
@@ -333,8 +419,14 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
       if (!results || results.length === 0) {
         setGenerationError(
           category === 'is-vs-clan'
-            ? 'Keine gültige IS vs. Clan Paarung im gewählten Jahresfenster gefunden. Stelle sicher, dass das Endjahr ≥ 3050 liegt und genügend IS- & Clan-Chassis verfügbar sind.'
-            : 'Keine passenden Varianten für dein Jahresfenster und Tech-Filter gefunden. Erhöhe das Endjahr, aktiviere „Ältere Chassis zulassen“ oder wechsle auf Gesamtkatalog.'
+            ? tr(
+                'No valid IS vs. Clan matchup found in the selected year range. Ensure the max year is ≥ 3050 and sufficient IS & Clan chassis are available.',
+                'Keine gültige IS vs. Clan Paarung im gewählten Jahresfenster gefunden. Stelle sicher, dass das Endjahr ≥ 3050 liegt und genügend IS- & Clan-Chassis verfügbar sind.'
+              )
+            : tr(
+                'No matching variants found for your year range and tech filter. Increase the max year, enable "Allow Earlier Chassis", or switch to Full Catalog.',
+                'Keine passenden Varianten für dein Jahresfenster und Tech-Filter gefunden. Erhöhe das Endjahr, aktiviere „Ältere Chassis zulassen“ oder wechsle auf Gesamtkatalog.'
+              )
         );
       } else {
         setMatchups(results);
@@ -343,7 +435,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
       setGenerationError(
         err instanceof Error
           ? err.message
-          : 'Fehler beim Generieren der Matchups.'
+          : tr('Failed to generate matchups.', 'Fehler beim Generieren der Matchups.')
       );
     }
   };
@@ -537,8 +629,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
     if (!onSaveTemplate) return;
     const now = Date.now();
     const cat = matchup.category ?? category;
-    const catLabel =
-      TACTICAL_CATEGORIES.find((c) => c.id === cat)?.label ?? 'Ausgewogen';
+    const catLabel = getCatLabel(cat);
 
     const entriesA = matchup.teamA.map((u) =>
       matchedUnitToTemplateEntry(u, mechSummaryMap.get(u.mechId)?.techBase)
@@ -555,11 +646,22 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
         )} BV)`,
         kind: 'matchup',
         category: cat,
-        notes: `Generiert für Zeitraum ${
-          includeEarlierYears ? `≤ ${yearMax}` : `${yearMin}–${yearMax}`
-        } (Option #${optionIndex + 1})`,
-        teamAName: cat === 'is-vs-clan' ? 'Inner Sphere Lanze' : 'Team Alpha',
-        teamBName: cat === 'is-vs-clan' ? 'Clan Stern' : 'Team Bravo',
+        notes: tr(
+          `Generated for period ${
+            includeEarlierYears ? `≤ ${yearMax}` : `${yearMin}–${yearMax}`
+          } (Option #${optionIndex + 1})`,
+          `Generiert für Zeitraum ${
+            includeEarlierYears ? `≤ ${yearMax}` : `${yearMin}–${yearMax}`
+          } (Option #${optionIndex + 1})`
+        ),
+        teamAName:
+          cat === 'is-vs-clan'
+            ? tr('Inner Sphere Lance', 'Inner Sphere Lanze')
+            : 'Team Alpha',
+        teamBName:
+          cat === 'is-vs-clan'
+            ? tr('Clan Star', 'Clan Stern')
+            : 'Team Bravo',
         teamA: entriesA,
         teamB: entriesB,
         totalBvA: matchup.teamABv2,
@@ -577,18 +679,21 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
         units.length > 0 && units.every((u) => u.techBase === 'Clan');
       const formationWord = isClanForce
         ? units.length === 5
-          ? 'Stern'
-          : 'Trupp'
+          ? tr('Star', 'Stern')
+          : tr('Force', 'Trupp')
         : units.length === 4
-        ? 'Lanze'
-        : 'Trupp';
+        ? tr('Lance', 'Lanze')
+        : tr('Force', 'Trupp');
 
       const tpl: ForceTemplate = {
         id: `tpl-force-${now}-${Math.random().toString(36).slice(2, 7)}`,
         name: `${catLabel} ${formationWord} ${isA ? 'Alpha' : 'Bravo'} (${totalBv} BV)`,
         kind: 'force',
         category: cat,
-        notes: `${units.length} Mechs • Jahr ≤ ${yearMax}`,
+        notes: tr(
+          `${units.length} Mechs • Year ≤ ${yearMax}`,
+          `${units.length} Mechs • Jahr ≤ ${yearMax}`
+        ),
         teamAName: isA ? 'Team Alpha' : 'Team Bravo',
         teamA: units,
         teamB: [],
@@ -610,11 +715,14 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
           <div className="flex items-center gap-2.5">
             <Sliders className="w-5 h-5 text-amber-400 shrink-0" />
             <h2 className="text-lg font-bold text-slate-100">
-              1v1 Tisch-Matchmaker &amp; Zufalls-Generator
+              {tr(
+                '1v1 Matchmaker & Random Force Generator',
+                '1v1 Tisch-Matchmaker & Zufalls-Generator'
+              )}
             </h2>
           </div>
 
-          {/* Source Pool Toggle: Mein Hangar vs. Gesamtkatalog */}
+          {/* Source Pool Toggle: My Hangar vs. Full Catalog */}
           <div className="flex items-center gap-1.5 bg-cockpit-bg p-1 rounded-xl border border-cockpit-border">
             <button
               type="button"
@@ -626,7 +734,12 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
               }`}
             >
               <Box className="w-4 h-4 shrink-0" />
-              <span>Mein Hangar ({totalPhysicalMinis})</span>
+              <span>
+                {tr(
+                  `My Hangar (${totalPhysicalMinis})`,
+                  `Mein Hangar (${totalPhysicalMinis})`
+                )}
+              </span>
             </button>
             <button
               type="button"
@@ -638,7 +751,12 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
               }`}
             >
               <Database className="w-4 h-4 shrink-0" />
-              <span>Gesamtkatalog ({catalog.length})</span>
+              <span>
+                {tr(
+                  `Full Catalog (${catalog.length})`,
+                  `Gesamtkatalog (${catalog.length})`
+                )}
+              </span>
             </button>
           </div>
         </div>
@@ -646,15 +764,22 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
         {sourcePool === 'hangar' && hangar.length === 0 && (
           <div className="rounded-xl bg-amber-500/10 border border-amber-500/40 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div className="text-xs sm:text-sm text-amber-200">
-              Dein physischer Hangar ist aktuell leer. Befülle deinen Hangar oder
-              nutze oben <strong>„Gesamtkatalog“</strong> für freie Zufalls-Matchups.
+              {tr(
+                'Your Physical Miniatures Hangar is currently empty. Add your miniatures or select ',
+                'Dein physischer Hangar ist aktuell leer. Befülle deinen Hangar oder nutze oben '
+              )}
+              <strong>{tr('"Full Catalog"', '„Gesamtkatalog“')}</strong>
+              {tr(
+                ' above for unrestricted random matchups.',
+                ' für freie Zufalls-Matchups.'
+              )}
             </div>
             <button
               type="button"
               onClick={onGoToHangar}
               className="min-h-[44px] px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold shrink-0"
             >
-              Hangar öffnen
+              {tr('Open Hangar', 'Hangar öffnen')}
             </button>
           </div>
         )}
@@ -663,28 +788,33 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
-              Taktische Kategorie (IS Std 4/5 • Clan Std 3/4)
+              {tr(
+                'Tactical Category (IS Reg 4/5 • Clan Reg 3/4)',
+                'Taktische Kategorie (IS Std 4/5 • Clan Std 3/4)'
+              )}
             </label>
             <span className="text-xs text-cyan-300">
-              {TACTICAL_CATEGORIES.find((c) => c.id === category)?.hint}
+              {getCatHint(category)}
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
             {TACTICAL_CATEGORIES.map((cat) => {
               const active = category === cat.id;
+              const label = tr(cat.labelEn, cat.labelDe);
+              const hint = tr(cat.hintEn, cat.hintDe);
               return (
                 <button
                   key={cat.id}
                   type="button"
                   onClick={() => handleSelectCategory(cat.id)}
-                  title={cat.hint}
+                  title={hint}
                   className={`min-h-[44px] px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors text-center ${
                     active
                       ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
                       : 'bg-cockpit-bg text-slate-300 border-cockpit-border hover:border-amber-400/50'
                   }`}
                 >
-                  {cat.label}
+                  {label}
                 </button>
               );
             })}
@@ -696,10 +826,10 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                Ziel-BV2 pro Seite
+                {tr('Target BV2 per Side', 'Ziel-BV2 pro Seite')}
               </label>
               <span className="text-lg font-bold text-amber-400">
-                {targetBv2.toLocaleString('de-DE')} BV2
+                {targetBv2.toLocaleString(numLocale)} BV2
               </span>
             </div>
 
@@ -747,7 +877,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
           {/* Formation */}
           <div className="space-y-2.5">
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
-              Formation (Team A vs. Team B)
+              {tr('Formation (Team A vs. Team B)', 'Formation (Team A vs. Team B)')}
             </label>
             <div className="flex flex-wrap gap-2">
               {FORMATION_PRESETS.map((f) => {
@@ -770,7 +900,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                         : 'bg-cockpit-bg text-slate-200 border-cockpit-border hover:border-cyan-400/50'
                     }`}
                   >
-                    {f.label}
+                    {tr(f.labelEn, f.labelDe)}
                   </button>
                 );
               })}
@@ -783,7 +913,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                     : 'bg-cockpit-bg text-slate-300 border-cockpit-border'
                 }`}
               >
-                Frei A/B
+                {tr('Custom A/B', 'Frei A/B')}
               </button>
             </div>
 
@@ -842,28 +972,36 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
           </div>
         </div>
 
-        {/* Jahreszahl-Range (2439–3151+) & Tech-Base */}
+        {/* Year Range (2439–3151+) & Tech Base */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-cockpit-border/70">
           <div className="lg:col-span-8 space-y-3 bg-cockpit-bg/60 border border-cockpit-border rounded-xl p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
-                  Jahreszahl-Filter ({YEAR_FLOOR}–3151+)
+                  {tr(`Year Range (${YEAR_FLOOR}–3151+)`, `Jahreszahl-Filter (${YEAR_FLOOR}–3151+)`)}
                 </span>
               </div>
               <span className="text-xs font-bold text-amber-300">
                 {includeEarlierYears
-                  ? `Alle Mechs bis ${yearMax} (inkl. ältere Chassis)`
-                  : `Exakt ${yearMin} – ${yearMax}`}
+                  ? tr(
+                      `All Mechs up to ${yearMax} (incl. earlier chassis)`,
+                      `Alle Mechs bis ${yearMax} (inkl. ältere Chassis)`
+                    )
+                  : tr(
+                      `Strict ${yearMin} – ${yearMax}`,
+                      `Exakt ${yearMin} – ${yearMax}`
+                    )}
               </span>
             </div>
 
-            {/* 1-Klick Ära-Schnellpresets */}
+            {/* 1-Click Era Quick Presets */}
             <div className="flex flex-wrap gap-1.5">
               {ERA_YEAR_PRESETS.map((preset) => {
                 const isSelected =
                   yearMin === preset.yearMin && yearMax === preset.yearMax;
+                const presetLabel =
+                  preset.id === 'all' ? tr('All Years', 'Alle Jahre') : preset.label;
                 return (
                   <button
                     key={preset.id}
@@ -875,17 +1013,17 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                         : 'bg-cockpit-panel border-cockpit-border text-slate-300 hover:border-amber-400/50'
                     }`}
                   >
-                    {preset.label}
+                    {presetLabel}
                   </button>
                 );
               })}
             </div>
 
-            {/* Von Jahr / Bis Jahr Sliders + Numeric Inputs */}
+            {/* Start Year / Max Year Sliders + Numeric Inputs */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>Von Jahr (Start)</span>
+                  <span>{tr('From Year (Start)', 'Von Jahr (Start)')}</span>
                   <span className="font-bold text-slate-200">{yearMin}</span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -904,7 +1042,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                     max={YEAR_CEILING}
                     value={yearMin}
                     onChange={(e) => handleYearMinChange(Number(e.target.value))}
-                    aria-label="Von Jahr"
+                    aria-label={tr('From Year', 'Von Jahr')}
                     className="w-20 min-h-[44px] px-2 rounded-lg bg-cockpit-panel border border-cockpit-border text-center font-bold text-slate-100 text-sm"
                   />
                 </div>
@@ -912,7 +1050,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>Bis Jahr (Tech-Limit)</span>
+                  <span>{tr('To Year (Tech Cutoff)', 'Bis Jahr (Tech-Limit)')}</span>
                   <span className="font-bold text-amber-300">{yearMax}</span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -930,7 +1068,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                     max={YEAR_CEILING}
                     value={yearMax}
                     onChange={(e) => handleYearMaxChange(Number(e.target.value))}
-                    aria-label="Bis Jahr"
+                    aria-label={tr('To Year', 'Bis Jahr')}
                     className="w-20 min-h-[44px] px-2 rounded-lg bg-cockpit-panel border border-cockpit-border text-center font-bold text-amber-300 text-sm"
                   />
                 </div>
@@ -947,23 +1085,38 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                   : 'bg-cockpit-panel border-cockpit-border text-slate-300'
               }`}
             >
-              <span>Ältere Chassis zulassen (bis Endjahr {yearMax})</span>
+              <span>
+                {tr(
+                  `Allow Earlier Chassis (up to ${yearMax})`,
+                  `Ältere Chassis zulassen (bis Endjahr ${yearMax})`
+                )}
+              </span>
               <span className="px-2 py-0.5 rounded text-[11px] uppercase bg-black/30">
-                {includeEarlierYears ? 'EIN (Standard)' : 'AUS (Strikt)'}
+                {includeEarlierYears
+                  ? tr('ON (Default)', 'EIN (Standard)')
+                  : tr('OFF (Strict)', 'AUS (Strikt)')}
               </span>
             </button>
           </div>
 
           <div className="lg:col-span-4 space-y-3">
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
-              Tech-Base
+              {tr('Tech Base', 'Tech-Base')}
             </label>
             {category === 'is-vs-clan' ? (
               <div className="rounded-xl bg-cyan-500/15 border border-cyan-400/50 p-3.5 text-xs text-cyan-200 space-y-1">
-                <div className="font-bold text-sm">IS vs. Clan Modus aktiv</div>
+                <div className="font-bold text-sm">
+                  {tr('IS vs. Clan Mode Active', 'IS vs. Clan Modus aktiv')}
+                </div>
                 <p className="text-slate-300">
-                  Team A spielt strikt <strong>Inner Sphere (4/5)</strong>, Team B
-                  spielt strikt <strong>Clan (3/4)</strong> mit automatischem BV2-Ausgleich.
+                  {tr('Team A fields strictly ', 'Team A spielt strikt ')}
+                  <strong>Inner Sphere (4/5)</strong>
+                  {tr(', Team B fields strictly ', ', Team B spielt strikt ')}
+                  <strong>Clan (3/4)</strong>
+                  {tr(
+                    ' with automatic BV2 balancing.',
+                    ' mit automatischem BV2-Ausgleich.'
+                  )}
                 </p>
               </div>
             ) : (
@@ -979,7 +1132,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                         : 'bg-cockpit-bg border-cockpit-border text-slate-400'
                     }`}
                   >
-                    {t.label}
+                    {tr(t.labelEn, t.labelDe)}
                   </button>
                 ))}
               </div>
@@ -987,10 +1140,12 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
 
             <div className="rounded-xl bg-cockpit-bg/60 border border-cockpit-border p-3 text-xs text-slate-300 space-y-1">
               <div className="font-bold text-slate-200">
-                Fraktions-Pilotenstandard:
+                {tr('Standard Faction Pilots:', 'Fraktions-Pilotenstandard:')}
               </div>
               <div>• Inner Sphere / Mixed: Gunnery 4 / Piloting 5 (×1.00 BV)</div>
-              <div>• Clan MechKrieger: Gunnery 3 / Piloting 4 (×1.32 BV)</div>
+              <div>
+                • {tr('Clan MechWarriors:', 'Clan MechKrieger:')} Gunnery 3 / Piloting 4 (×1.32 BV)
+              </div>
             </div>
           </div>
         </div>
@@ -1008,7 +1163,12 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
               }`}
             >
               <Scale className="w-4 h-4 shrink-0" />
-              <span>Piloten-Skills feinjustieren (um Fraktions-Standard)</span>
+              <span>
+                {tr(
+                  'Fine-tune Pilot Skills (around faction baseline)',
+                  'Piloten-Skills feinjustieren (um Fraktions-Standard)'
+                )}
+              </span>
             </button>
 
             <button
@@ -1021,7 +1181,9 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
               }`}
             >
               <Sliders className="w-4 h-4 shrink-0" />
-              <span>Gewichtsklassen ausbalancieren</span>
+              <span>
+                {tr('Balance Weight Classes', 'Gewichtsklassen ausbalancieren')}
+              </span>
             </button>
 
             {sourcePool === 'hangar' && underConstructionMinis > 0 && (
@@ -1037,8 +1199,14 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>
                   {excludeUnderConstruction
-                    ? `Under Construction ausblenden (${underConstructionMinis} N/A)`
-                    : `Auch Under Construction nutzen (${underConstructionMinis})`}
+                    ? tr(
+                        `Exclude Under Construction (${underConstructionMinis} N/A)`,
+                        `Under Construction ausblenden (${underConstructionMinis} N/A)`
+                      )
+                    : tr(
+                        `Include Under Construction (${underConstructionMinis})`,
+                        `Auch Under Construction nutzen (${underConstructionMinis})`
+                      )}
                 </span>
               </button>
             )}
@@ -1051,7 +1219,12 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
               className="min-h-[44px] px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-1.5"
             >
               <Lock className="w-3.5 h-3.5" />
-              <span>{pins.length} Mech(s) fixiert • Alle lösen</span>
+              <span>
+                {tr(
+                  `${pins.length} Mech(s) locked • Unlock all`,
+                  `${pins.length} Mech(s) fixiert • Alle lösen`
+                )}
+              </span>
             </button>
           )}
         </div>
@@ -1068,8 +1241,10 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
             <Swords className="w-5 h-5" />
           )}
           <span>
-            Faire 1v1-Matchups generieren (
-            {TACTICAL_CATEGORIES.find((c) => c.id === category)?.label})
+            {tr(
+              `Generate Balanced 1v1 Matchups (${getCatLabel(category)})`,
+              `Faire 1v1-Matchups generieren (${getCatLabel(category)})`
+            )}
           </span>
         </button>
 
@@ -1087,10 +1262,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
           {matchups.map((matchup, mIdx) => {
             const totalBv = Math.max(1, matchup.teamABv2 + matchup.teamBBv2);
             const pctA = Math.round((matchup.teamABv2 / totalBv) * 100);
-            const catLabel =
-              TACTICAL_CATEGORIES.find(
-                (c) => c.id === (matchup.category ?? category)
-              )?.label ?? 'Ausgewogen';
+            const catLabel = getCatLabel(matchup.category ?? category);
             const diffBadgeColor =
               matchup.bvDiffPercent <= 2.5
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
@@ -1108,7 +1280,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-extrabold uppercase tracking-wider text-slate-200">
-                        Option #{mIdx + 1}
+                        {tr(`Option #${mIdx + 1}`, `Option #${mIdx + 1}`)}
                       </span>
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/40 text-cyan-200">
                         {catLabel}
@@ -1126,13 +1298,13 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                   <div className="bg-cockpit-bg border border-cockpit-border rounded-lg p-3 space-y-2">
                     <div className="flex items-center justify-between text-xs font-bold">
                       <div className="text-amber-400">
-                        TEAM A: {matchup.teamABv2.toLocaleString('de-DE')} BV2
+                        TEAM A: {matchup.teamABv2.toLocaleString(numLocale)} BV2
                         <span className="text-slate-400 font-normal ml-1">
                           ({matchup.teamATonnage}t)
                         </span>
                       </div>
                       <div className="text-cyan-400 text-right">
-                        TEAM B: {matchup.teamBBv2.toLocaleString('de-DE')} BV2
+                        TEAM B: {matchup.teamBBv2.toLocaleString(numLocale)} BV2
                         <span className="text-slate-400 font-normal ml-1">
                           ({matchup.teamBTonnage}t)
                         </span>
@@ -1154,7 +1326,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                   {matchup.warnings && matchup.warnings.length > 0 && (
                     <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5 space-y-0.5">
                       {matchup.warnings.map((w, idx) => (
-                        <div key={idx}>⚠️ {w}</div>
+                        <div key={idx}>⚠️ {translateMatchmakerWarning(w, tr)}</div>
                       ))}
                     </div>
                   )}
@@ -1173,13 +1345,13 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                         >
                           <span>
                             {isTeamA ? 'Team Alpha' : 'Team Bravo'} (
-                            {units.length} Mechs)
+                            {units.length} {tr('Mechs', 'Mechs')})
                           </span>
                           <span>
                             {isTeamA
                               ? matchup.teamATonnage
                               : matchup.teamBTonnage}{' '}
-                            Tonnen
+                            {tr('Tons', 'Tonnen')}
                           </span>
                         </div>
 
@@ -1193,7 +1365,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                               summary?.techBase ??
                               'Inner Sphere';
                             const unitYear = unit.year ?? summary?.year;
-                            const pilotPresets = getPilotPresetsForTech(unitTech);
+                            const pilotPresets = getPilotPresetsForTech(unitTech, tr);
 
                             return (
                               <div
@@ -1226,8 +1398,9 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                       )}
                                     </div>
                                     <div className="text-xs text-slate-400">
-                                      {unit.tonnage}t • {unit.weightClass} •
-                                      Basis {unit.baseBv2} BV2 • Pilot{' '}
+                                      {unit.tonnage}t • {unit.weightClass} •{' '}
+                                      {tr('Base', 'Basis')} {unit.baseBv2} BV2 •{' '}
+                                      {tr('Pilot', 'Pilot')}{' '}
                                       <strong className="text-slate-200">
                                         {unit.gunnery}/{unit.piloting}
                                       </strong>
@@ -1246,8 +1419,19 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                         }
                                         title={
                                           pinned
-                                            ? 'Fixierung aufheben'
-                                            : 'Mech für nächsten Wurf fixieren'
+                                            ? tr('Unlock unit', 'Fixierung aufheben')
+                                            : tr(
+                                                'Lock Mech for next roll',
+                                                'Mech für nächsten Wurf fixieren'
+                                              )
+                                        }
+                                        aria-label={
+                                          pinned
+                                            ? tr('Unlock unit', 'Fixierung aufheben')
+                                            : tr(
+                                                'Lock Mech for next roll',
+                                                'Mech für nächsten Wurf fixieren'
+                                              )
                                         }
                                         className={`min-w-[44px] min-h-[44px] rounded-lg border flex items-center justify-center transition-colors ${
                                           pinned
@@ -1277,7 +1461,10 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                         e.target.value
                                       )
                                     }
-                                    aria-label={`Variante für ${unit.chassis}`}
+                                    aria-label={tr(
+                                      `Variant for ${unit.chassis}`,
+                                      `Variante für ${unit.chassis}`
+                                    )}
                                     className="w-full min-w-0 min-h-[42px] px-2.5 rounded-lg bg-cockpit-bg border border-cockpit-border text-xs text-slate-100 focus:outline-none focus:border-cyan-400 truncate"
                                   >
                                     {variants.map((v) => (
@@ -1295,6 +1482,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                       </span>
                                       <button
                                         type="button"
+                                        aria-label={tr('Improve Gunnery', 'Gunnery verbessern')}
                                         onClick={() =>
                                           handleAdjustPilotSkill(
                                             matchup.id,
@@ -1313,6 +1501,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                       </span>
                                       <button
                                         type="button"
+                                        aria-label={tr('Worsen Gunnery', 'Gunnery verschlechtern')}
                                         onClick={() =>
                                           handleAdjustPilotSkill(
                                             matchup.id,
@@ -1336,6 +1525,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                       </span>
                                       <button
                                         type="button"
+                                        aria-label={tr('Improve Piloting', 'Piloting verbessern')}
                                         onClick={() =>
                                           handleAdjustPilotSkill(
                                             matchup.id,
@@ -1354,6 +1544,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                       </span>
                                       <button
                                         type="button"
+                                        aria-label={tr('Worsen Piloting', 'Piloting verschlechtern')}
                                         onClick={() =>
                                           handleAdjustPilotSkill(
                                             matchup.id,
@@ -1379,7 +1570,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                                       unit.piloting === pr.p;
                                     return (
                                       <button
-                                        key={pr.label}
+                                        key={`${pr.g}-${pr.p}`}
                                         type="button"
                                         onClick={() =>
                                           handleSetPilotSkillDirect(
@@ -1426,7 +1617,7 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                     className="w-full min-h-[46px] px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center justify-center gap-2 shadow transition-colors"
                   >
                     <Play className="w-4 h-4" />
-                    <span>Ins Gefecht laden</span>
+                    <span>{tr('Load into Combat', 'Ins Gefecht laden')}</span>
                   </button>
 
                   {/* Save as Template Buttons */}
@@ -1442,12 +1633,22 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                         {savedToastKey === `${matchup.id}-matchup` ? (
                           <>
                             <Check className="w-4 h-4 text-emerald-400" />
-                            <span>1v1-Template gespeichert!</span>
+                            <span>
+                              {tr(
+                                '1v1 Template Saved!',
+                                '1v1-Template gespeichert!'
+                              )}
+                            </span>
                           </>
                         ) : (
                           <>
                             <Bookmark className="w-4 h-4" />
-                            <span>1v1 Matchup als Template speichern</span>
+                            <span>
+                              {tr(
+                                'Save as Template (1v1 Matchup)',
+                                '1v1 Matchup als Template speichern'
+                              )}
+                            </span>
                           </>
                         )}
                       </button>
@@ -1463,12 +1664,12 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                           {savedToastKey === `${matchup.id}-teamA` ? (
                             <>
                               <Check className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>Gespeichert</span>
+                              <span>{tr('Saved', 'Gespeichert')}</span>
                             </>
                           ) : (
                             <>
                               <Bookmark className="w-3.5 h-3.5" />
-                              <span>Team A speichern</span>
+                              <span>{tr('Save Team A', 'Team A speichern')}</span>
                             </>
                           )}
                         </button>
@@ -1482,12 +1683,12 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                           {savedToastKey === `${matchup.id}-teamB` ? (
                             <>
                               <Check className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>Gespeichert</span>
+                              <span>{tr('Saved', 'Gespeichert')}</span>
                             </>
                           ) : (
                             <>
                               <Bookmark className="w-3.5 h-3.5" />
-                              <span>Team B speichern</span>
+                              <span>{tr('Save Team B', 'Team B speichern')}</span>
                             </>
                           )}
                         </button>
@@ -1509,7 +1710,12 @@ export const MatchmakerView: React.FC<MatchmakerViewProps> = ({
                     className="w-full min-h-[46px] px-4 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-bold flex items-center justify-center gap-2 transition-colors"
                   >
                     <Share2 className="w-4 h-4" />
-                    <span>Mit Kumpel teilen (QR / Live-Raum)</span>
+                    <span>
+                      {tr(
+                        'Share Matchup (QR / Live Room)',
+                        'Mit Kumpel teilen (QR / Live-Raum)'
+                      )}
+                    </span>
                   </button>
 
                   <div className="grid grid-cols-2 gap-2">

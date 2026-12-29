@@ -1,10 +1,11 @@
+import { useI18n } from '../../i18n/I18nContext';
 import React from 'react';
 import { RotateCcw, Shield, Skull } from 'lucide-react';
 import type { ArmorZone, HitLocation } from '../../types/mech';
 import type { CombatMechState } from '../../types/combat';
 import {
   getArmorHealthColor,
-  getGermanZoneName,
+  getZoneLabel,
   getShortZoneLabel,
   isQuadConfig,
   isRearZone
@@ -204,6 +205,7 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
   rearView,
   onToggleRearView
 }) => {
+  const { tr, lang } = useI18n();
   const isQuad = isQuadConfig(mechState.mech.config);
   const zones = isQuad ? QUAD_ZONES : BIPED_ZONES;
 
@@ -233,7 +235,7 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
         <div
           className="inline-flex rounded-lg border border-cockpit-border bg-cockpit-bg p-0.5"
           role="group"
-          aria-label="Ansicht wechseln"
+          aria-label={tr('Switch view', 'Ansicht wechseln')}
         >
           <button
             type="button"
@@ -244,7 +246,7 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            Front
+            {tr('Front', 'Front')}
           </button>
           <button
             type="button"
@@ -256,14 +258,14 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
             }`}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>Rückseite</span>
+            <span>{tr('Rear', 'Rückseite')}</span>
           </button>
         </div>
       </div>
 
       {rearView && (
         <div className="mb-2 flex items-center justify-center gap-2 rounded-lg border border-cyan-500/40 bg-cyan-950/40 px-3 py-1.5 text-xs font-semibold text-cyan-200">
-          <span>RÜCKANSICHT AKTIV — Torsi zeigen Heckpanzerung (CTR / LTR / RTR)</span>
+          <span>{tr('REAR VIEW ACTIVE — torsos show rear armor (CTR / LTR / RTR)', 'RÜCKANSICHT AKTIV — Torsi zeigen Heckpanzerung (CTR / LTR / RTR)')}</span>
         </div>
       )}
 
@@ -273,7 +275,7 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
           viewBox="0 0 360 404"
           className="h-auto w-full touch-manipulation"
           role="img"
-          aria-label={`${mechState.mech.fullName} Trefferzonen`}
+          aria-label={`${mechState.mech.fullName} ${tr('hit locations', 'Trefferzonen')}`}
         >
           <defs>
             <pattern
@@ -374,7 +376,7 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
                 key={loc}
                 role="button"
                 tabIndex={0}
-                aria-label={`${getGermanZoneName(activeZone, isQuad)}: Panzerung ${armorCur} von ${armorMax}, Struktur ${isCur} von ${isMax}`}
+                aria-label={tr(`${getZoneLabel(activeZone, lang, isQuad)}: armor ${armorCur} of ${armorMax}, structure ${isCur} of ${isMax}`, `${getZoneLabel(activeZone, lang, isQuad)}: Panzerung ${armorCur} von ${armorMax}, Struktur ${isCur} von ${isMax}`)}
                 onClick={() => onSelectZone(activeZone)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -426,7 +428,7 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
                     fill="#f87171"
                     fontSize="11"
                   >
-                    ZERSTÖRT
+                    {tr('DESTROYED', 'ZERSTÖRT')}
                   </text>
                 ) : (
                   <>
@@ -507,7 +509,7 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
         </span>
         <span className="inline-flex items-center gap-1 text-red-400">
           <Skull className="h-3 w-3" />
-          Zerstört
+          {tr('Destroyed', 'Zerstört')}
         </span>
       </div>
     </div>

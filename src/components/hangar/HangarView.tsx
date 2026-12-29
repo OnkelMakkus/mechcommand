@@ -23,6 +23,7 @@ import type { MechCatalogSummary, MechRecord } from '../../types/mech';
 import { FORCE_PACK_PRESETS } from '../../data/forcepacks';
 import { DEFAULT_HANGAR_MINIATURES } from '../../data/defaultHangar';
 import { exportHangarCsv, parseHangarImportText } from '../../engine/hangarImport';
+import { useI18n } from '../../i18n/I18nContext';
 
 export interface HangarViewProps {
   hangar: PhysicalMiniature[];
@@ -57,6 +58,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
   onResetDefaultHangar,
   onGoToMatchmaker
 }) => {
+  const { tr } = useI18n();
   // Bulk CSV / Text Import Modal state
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importText, setImportText] = useState('');
@@ -354,11 +356,13 @@ export const HangarView: React.FC<HangarViewProps> = ({
             </div>
             <div>
               <h2 className="text-xl font-bold text-slate-100 tracking-wide">
-                Physischer Miniaturen-Hangar
+                {tr('Physical Miniatures Hangar', 'Physischer Miniaturen-Hangar')}
               </h2>
               <p className="text-sm text-slate-400">
-                Verwalte deine echten Tisch-Miniaturen für faire 1v1-Lanzen ohne
-                Doppelbelegung.
+                {tr(
+                  'Manage your real tabletop miniatures for balanced 1v1 lances without duplicate assignments.',
+                  'Verwalte deine echten Tisch-Miniaturen für faire 1v1-Lanzen ohne Doppelbelegung.'
+                )}
               </p>
             </div>
           </div>
@@ -366,7 +370,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-3">
             <div className="bg-cockpit-card border border-cockpit-border rounded-lg px-4 py-2.5">
               <div className="text-xs uppercase tracking-wider text-slate-400">
-                Miniaturen gesamt
+                {tr('Total Miniatures', 'Miniaturen gesamt')}
               </div>
               <div className="text-2xl font-bold text-amber-400">
                 {totalPhysicalMinis}
@@ -374,7 +378,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
             </div>
             <div className="bg-cockpit-card border border-cockpit-border rounded-lg px-4 py-2.5">
               <div className="text-xs uppercase tracking-wider text-slate-400">
-                Unterschiedliche Chassis
+                {tr('Unique Chassis', 'Unterschiedliche Chassis')}
               </div>
               <div className="text-2xl font-bold text-cyan-400">
                 {uniqueChassisCount}
@@ -390,7 +394,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
             className="min-h-[46px] px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold flex items-center gap-2 transition-colors shadow"
           >
             <PackagePlus className="w-5 h-5" />
-            <span>ForcePack hinzufügen</span>
+            <span>{tr('Add ForcePack', 'ForcePack hinzufügen')}</span>
           </button>
 
           {onImportMiniatures && (
@@ -400,7 +404,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
               className="min-h-[46px] px-4 py-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/50 text-emerald-300 font-semibold flex items-center gap-2 transition-colors"
             >
               <FileSpreadsheet className="w-5 h-5" />
-              <span>Liste / CSV importieren</span>
+              <span>{tr('CSV / Text Import', 'Liste / CSV importieren')}</span>
             </button>
           )}
 
@@ -409,10 +413,10 @@ export const HangarView: React.FC<HangarViewProps> = ({
               type="button"
               onClick={handleExportCsv}
               className="min-h-[46px] px-3.5 py-2.5 rounded-lg bg-cockpit-card hover:bg-slate-700 border border-cockpit-border text-slate-200 font-semibold flex items-center gap-2 transition-colors"
-              title="Aktuellen Hangar als CSV exportieren"
+              title={tr('Export current hangar as CSV', 'Aktuellen Hangar als CSV exportieren')}
             >
               <Download className="w-4 h-4" />
-              <span>CSV Export</span>
+              <span>{tr('CSV Export', 'CSV Export')}</span>
             </button>
           )}
 
@@ -422,7 +426,12 @@ export const HangarView: React.FC<HangarViewProps> = ({
             className="min-h-[46px] px-4 py-2.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-300 font-semibold flex items-center gap-2 transition-colors"
           >
             <Swords className="w-5 h-5" />
-            <span>Zum 1v1-Matchmaker ({totalPhysicalMinis} Minis)</span>
+            <span>
+              {tr(
+                `Go to 1v1 Matchmaker (${totalPhysicalMinis} Minis)`,
+                `Zum 1v1-Matchmaker (${totalPhysicalMinis} Minis)`
+              )}
+            </span>
           </button>
         </div>
       </div>
@@ -435,10 +444,13 @@ export const HangarView: React.FC<HangarViewProps> = ({
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-amber-400 uppercase tracking-wider flex items-center gap-2">
             <Plus className="w-5 h-5" />
-            Einzelne Miniatur hinzufügen
+            {tr('Add Single Miniature', 'Einzelne Miniatur hinzufügen')}
           </h3>
           <span className="text-xs text-slate-400">
-            {allChassisOptions.length} Chassis im Katalog
+            {tr(
+              `${allChassisOptions.length} Chassis in Catalog`,
+              `${allChassisOptions.length} Chassis im Katalog`
+            )}
           </span>
         </div>
 
@@ -446,7 +458,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
           {/* Autocomplete Chassis Search */}
           <div className="md:col-span-5 relative">
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-              BattleMech-Chassis
+              {tr('BattleMech Chassis', 'BattleMech-Chassis')}
             </label>
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -462,7 +474,10 @@ export const HangarView: React.FC<HangarViewProps> = ({
                   setChassisInput(e.target.value);
                   setChassisDropdownOpen(true);
                 }}
-                placeholder="z. B. Warhammer, Timber Wolf, Atlas..."
+                placeholder={tr(
+                  'e.g. Warhammer, Timber Wolf, Atlas...',
+                  'z. B. Warhammer, Timber Wolf, Atlas...'
+                )}
                 className="w-full min-h-[46px] pl-10 pr-4 rounded-lg bg-cockpit-bg border border-cockpit-border text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400"
               />
             </div>
@@ -491,7 +506,10 @@ export const HangarView: React.FC<HangarViewProps> = ({
                       {option.displayChassis}
                     </span>
                     <span className="text-xs px-2 py-0.5 rounded bg-cockpit-bg text-cyan-300 border border-cyan-500/30">
-                      {option.count} Varianten
+                      {option.count}{' '}
+                      {option.count === 1
+                        ? tr('Variant', 'Variante')
+                        : tr('Variants', 'Varianten')}
                     </span>
                   </button>
                 ))}
@@ -502,13 +520,13 @@ export const HangarView: React.FC<HangarViewProps> = ({
           {/* Quantity Stepper */}
           <div className="md:col-span-3">
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-              Anzahl
+              {tr('Quantity', 'Anzahl')}
             </label>
             <div className="flex items-center bg-cockpit-bg border border-cockpit-border rounded-lg overflow-hidden">
               <button
                 type="button"
                 onClick={() => setQuantityInput((q) => Math.max(1, q - 1))}
-                aria-label="Anzahl verringern"
+                aria-label={tr('Decrease quantity', 'Anzahl verringern')}
                 className="min-w-[46px] min-h-[46px] flex items-center justify-center text-slate-200 hover:bg-cockpit-card active:bg-amber-500/20"
               >
                 <Minus className="w-4 h-4" />
@@ -526,7 +544,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
               <button
                 type="button"
                 onClick={() => setQuantityInput((q) => q + 1)}
-                aria-label="Anzahl erhöhen"
+                aria-label={tr('Increase quantity', 'Anzahl erhöhen')}
                 className="min-w-[46px] min-h-[46px] flex items-center justify-center text-slate-200 hover:bg-cockpit-card active:bg-amber-500/20"
               >
                 <Plus className="w-4 h-4" />
@@ -542,7 +560,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
               className="w-full min-h-[46px] px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold flex items-center justify-center gap-2 transition-colors"
             >
               <Plus className="w-5 h-5" />
-              <span>In Hangar aufnehmen</span>
+              <span>{tr('Add to Hangar', 'In Hangar aufnehmen')}</span>
             </button>
           </div>
         </div>
@@ -567,7 +585,12 @@ export const HangarView: React.FC<HangarViewProps> = ({
             >
               {allowAnyVariant && <Check className="w-3.5 h-3.5 stroke-[3]" />}
             </div>
-            <span>Alle Varianten dieses Chassis erlauben (empfohlen)</span>
+            <span>
+              {tr(
+                'Allow all variants of this chassis (recommended)',
+                'Alle Varianten dieses Chassis erlauben (empfohlen)'
+              )}
+            </span>
           </button>
 
           {!allowAnyVariant && (
@@ -578,7 +601,9 @@ export const HangarView: React.FC<HangarViewProps> = ({
                   onChange={(e) => setExactModelInput(e.target.value)}
                   className="min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-amber-500/50 text-slate-100 text-sm focus:outline-none focus:border-amber-400"
                 >
-                  <option value="">-- Exaktes Modell wählen --</option>
+                  <option value="">
+                    {tr('-- Select exact model --', '-- Exaktes Modell wählen --')}
+                  </option>
                   {modelsForSelectedChassis.map((mod) => (
                     <option key={mod} value={mod}>
                       {mod}
@@ -590,7 +615,10 @@ export const HangarView: React.FC<HangarViewProps> = ({
                   type="text"
                   value={exactModelInput}
                   onChange={(e) => setExactModelInput(e.target.value)}
-                  placeholder="Exakter Modellcode (z. B. WHM-6R)"
+                  placeholder={tr(
+                    'Exact model code (e.g. WHM-6R)',
+                    'Exakter Modellcode (z. B. WHM-6R)'
+                  )}
                   className="min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-amber-500/50 text-slate-100 text-sm focus:outline-none focus:border-amber-400"
                 />
               )}
@@ -605,16 +633,20 @@ export const HangarView: React.FC<HangarViewProps> = ({
           <div className="space-y-1">
             <h3 className="text-base font-bold text-slate-100 uppercase tracking-wider flex items-center gap-2">
               <Layers className="w-5 h-5 text-cyan-400" />
-              Meine Miniaturen ({totalPhysicalMinis})
+              {tr(
+                `My Miniatures (${totalPhysicalMinis})`,
+                `Meine Miniaturen (${totalPhysicalMinis})`
+              )}
             </h3>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold">
-                {readyPhysicalMinis} Einsatzbereit
+                {readyPhysicalMinis} {tr('Ready', 'Einsatzbereit')}
               </span>
               {underConstructionMinis > 0 && (
                 <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/50 text-amber-300 font-semibold flex items-center gap-1">
                   <Wrench className="w-3 h-3" />
-                  {underConstructionMinis} Under Construction (N/A)
+                  {underConstructionMinis}{' '}
+                  {tr('Under Construction // MechBay (N/A)', 'Under Construction (N/A)')}
                 </span>
               )}
             </div>
@@ -626,9 +658,18 @@ export const HangarView: React.FC<HangarViewProps> = ({
               <div className="flex items-center gap-1 bg-cockpit-bg border border-cockpit-border rounded-lg p-1">
                 {(
                   [
-                    { id: 'all', label: `Alle (${totalPhysicalMinis})` },
-                    { id: 'ready', label: `Bereit (${readyPhysicalMinis})` },
-                    { id: 'wip', label: `Werft (${underConstructionMinis})` }
+                    {
+                      id: 'all',
+                      label: tr(`All (${totalPhysicalMinis})`, `Alle (${totalPhysicalMinis})`)
+                    },
+                    {
+                      id: 'ready',
+                      label: tr(`Ready (${readyPhysicalMinis})`, `Bereit (${readyPhysicalMinis})`)
+                    },
+                    {
+                      id: 'wip',
+                      label: tr(`MechBay (${underConstructionMinis})`, `Werft (${underConstructionMinis})`)
+                    }
                   ] as const
                 ).map((pill) => (
                   <button
@@ -654,7 +695,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                   type="text"
                   value={hangarFilter}
                   onChange={(e) => setHangarFilter(e.target.value)}
-                  placeholder="Hangar durchsuchen..."
+                  placeholder={tr('Search hangar...', 'Hangar durchsuchen...')}
                   className="w-full min-h-[44px] pl-9 pr-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                 />
               </div>
@@ -665,7 +706,8 @@ export const HangarView: React.FC<HangarViewProps> = ({
         {lastDeletedMini && (
           <div className="rounded-lg bg-amber-500/15 border border-amber-400/60 px-3.5 py-2.5 flex items-center justify-between gap-3 text-sm">
             <span className="text-amber-200">
-              <strong>{lastDeletedMini.chassis}</strong> ({lastDeletedMini.quantity}×) wurde aus dem Hangar entfernt.
+              <strong>{lastDeletedMini.chassis}</strong> ({lastDeletedMini.quantity}×){' '}
+              {tr('was removed from the hangar.', 'wurde aus dem Hangar entfernt.')}
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -674,12 +716,12 @@ export const HangarView: React.FC<HangarViewProps> = ({
                 className="min-h-[38px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Rückgängig</span>
+                <span>{tr('Undo', 'Rückgängig')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setLastDeletedMini(null)}
-                aria-label="Hinweis schließen"
+                aria-label={tr('Dismiss notice', 'Hinweis schließen')}
                 className="min-w-[34px] min-h-[38px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -692,11 +734,13 @@ export const HangarView: React.FC<HangarViewProps> = ({
           <div className="rounded-xl border border-dashed border-cockpit-border bg-cockpit-bg/60 p-8 text-center space-y-3">
             <Box className="w-12 h-12 text-amber-400/70 mx-auto" />
             <h4 className="text-lg font-bold text-slate-200">
-              Dein Hangar ist noch leer
+              {tr('Your hangar is currently empty', 'Dein Hangar ist noch leer')}
             </h4>
             <p className="text-sm text-slate-400 max-w-md mx-auto">
-              Füge mit einem Klick deine Catalyst ForcePacks / Starterboxen
-              hinzu oder trage einzelne BattleMech-Miniaturen ein.
+              {tr(
+                'Add your Catalyst ForcePacks / Starter Boxes with one click or enter individual BattleMech miniatures.',
+                'Füge mit einem Klick deine Catalyst ForcePacks / Starterboxen hinzu oder trage einzelne BattleMech-Miniaturen ein.'
+              )}
             </p>
             <button
               type="button"
@@ -704,12 +748,15 @@ export const HangarView: React.FC<HangarViewProps> = ({
               className="min-h-[46px] px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold inline-flex items-center gap-2"
             >
               <PackagePlus className="w-5 h-5" />
-              <span>ForcePack-Auswahl öffnen</span>
+              <span>{tr('Open ForcePack Browser', 'ForcePack-Auswahl öffnen')}</span>
             </button>
           </div>
         ) : filteredHangar.length === 0 ? (
           <div className="text-center py-6 text-slate-400 text-sm">
-            Keine Miniaturen für „{hangarFilter}“ gefunden.
+            {tr(
+              `No miniatures found for "${hangarFilter}".`,
+              `Keine Miniaturen für „${hangarFilter}“ gefunden.`
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -730,7 +777,12 @@ export const HangarView: React.FC<HangarViewProps> = ({
                     <div className="bt-hazard-banner px-3 py-1 flex items-center justify-center">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-sm bg-black/95 border border-amber-400/80 text-amber-400 font-mono text-[11px] font-black tracking-widest uppercase shadow">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        <span>UNDER CONSTRUCTION // MECHBAY (N/A)</span>
+                        <span>
+                          {tr(
+                            'UNDER CONSTRUCTION // MECHBAY (N/A)',
+                            'UNDER CONSTRUCTION // MECHBAY (N/A)'
+                          )}
+                        </span>
                       </span>
                     </div>
                   )}
@@ -749,14 +801,14 @@ export const HangarView: React.FC<HangarViewProps> = ({
                         </span>
                         {!mini.allowAnyVariant && mini.exactModel ? (
                           <span className="text-xs px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 font-semibold">
-                            Nur {mini.exactModel}
+                            {tr(`Only ${mini.exactModel}`, `Nur ${mini.exactModel}`)}
                           </span>
                         ) : (
                           <span className="text-xs px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
                             {variantCount}{' '}
                             {variantCount === 1
-                              ? 'Variante im Katalog'
-                              : 'Varianten im Katalog'}
+                              ? tr('Variant in Catalog', 'Variante im Katalog')
+                              : tr('Variants in Catalog', 'Varianten im Katalog')}
                           </span>
                         )}
                       </div>
@@ -769,7 +821,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                         )}
                         {mini.allowAnyVariant && mini.exactModel && (
                           <span className="text-slate-500">
-                            (Modell: {mini.exactModel})
+                            ({tr('Model:', 'Modell:')} {mini.exactModel})
                           </span>
                         )}
                       </div>
@@ -788,13 +840,25 @@ export const HangarView: React.FC<HangarViewProps> = ({
                         onClick={() => handleToggleUnderConstruction(mini)}
                         title={
                           isWip
-                            ? 'Als bemalt / einsatzbereit markieren'
-                            : 'Als Under Construction / Unbemalt (N/A) markieren'
+                            ? tr(
+                                'Mark as painted / Ready',
+                                'Als bemalt / einsatzbereit markieren'
+                              )
+                            : tr(
+                                'Mark as Under Construction // MechBay (N/A)',
+                                'Als Under Construction / Unbemalt (N/A) markieren'
+                              )
                         }
                         aria-label={
                           isWip
-                            ? `${mini.chassis} einsatzbereit melden`
-                            : `${mini.chassis} als Under Construction markieren`
+                            ? tr(
+                                `Mark ${mini.chassis} as Ready`,
+                                `${mini.chassis} einsatzbereit melden`
+                              )
+                            : tr(
+                                `Mark ${mini.chassis} as Under Construction`,
+                                `${mini.chassis} als Under Construction markieren`
+                              )
                         }
                         className={`min-w-[44px] min-h-[44px] px-2 rounded-lg border flex items-center justify-center gap-1 text-xs font-bold transition-colors ${
                           isWip
@@ -804,7 +868,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                       >
                         <Wrench className="w-4 h-4 shrink-0" />
                         <span className="hidden sm:inline">
-                          {isWip ? 'Bereit' : 'Werft'}
+                          {isWip ? tr('Ready', 'Bereit') : tr('MechBay', 'Werft')}
                         </span>
                       </button>
 
@@ -812,11 +876,14 @@ export const HangarView: React.FC<HangarViewProps> = ({
                         type="button"
                         disabled={mini.quantity <= 1}
                         onClick={() => handleAdjustQuantity(mini, -1)}
-                        aria-label={`${mini.chassis} reduzieren`}
+                        aria-label={tr(`Decrease ${mini.chassis}`, `${mini.chassis} reduzieren`)}
                         title={
                           mini.quantity <= 1
-                            ? 'Mindestens 1× (zum Entfernen Papierkorb nutzen)'
-                            : 'Anzahl um 1 verringern'
+                            ? tr(
+                                'Minimum 1× (use trash icon to remove)',
+                                'Mindestens 1× (zum Entfernen Papierkorb nutzen)'
+                              )
+                            : tr('Decrease quantity by 1', 'Anzahl um 1 verringern')
                         }
                         className="min-w-[40px] min-h-[44px] rounded-lg bg-cockpit-bg border border-cockpit-border hover:border-amber-400/60 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-slate-200 active:bg-amber-500/20"
                       >
@@ -830,7 +897,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleAdjustQuantity(mini, 1)}
-                        aria-label={`${mini.chassis} erhöhen`}
+                        aria-label={tr(`Increase ${mini.chassis}`, `${mini.chassis} erhöhen`)}
                         className="min-w-[40px] min-h-[44px] rounded-lg bg-cockpit-bg border border-cockpit-border hover:border-amber-400/60 flex items-center justify-center text-slate-200 active:bg-amber-500/20"
                       >
                         <Plus className="w-4 h-4" />
@@ -844,11 +911,17 @@ export const HangarView: React.FC<HangarViewProps> = ({
                             setTimeout(() => setConfirmDeleteId((cur) => (cur === mini.id ? null : cur)), 200);
                           }
                         }}
-                        aria-label={`${mini.chassis} löschen`}
+                        aria-label={tr(`Delete ${mini.chassis}`, `${mini.chassis} löschen`)}
                         title={
                           confirmDeleteId === mini.id
-                            ? 'Erneut tippen zum endgültigen Entfernen'
-                            : 'Miniatur aus Hangar entfernen'
+                            ? tr(
+                                'Tap again to permanently remove',
+                                'Erneut tippen zum endgültigen Entfernen'
+                              )
+                            : tr(
+                                'Remove miniature from hangar',
+                                'Miniatur aus Hangar entfernen'
+                              )
                         }
                         className={`min-h-[44px] rounded-lg border flex items-center justify-center transition-colors ${
                           confirmDeleteId === mini.id
@@ -857,7 +930,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                         }`}
                       >
                         {confirmDeleteId === mini.id ? (
-                          <span>Löschen?</span>
+                          <span>{tr('Delete?', 'Löschen?')}</span>
                         ) : (
                           <Trash2 className="w-4 h-4" />
                         )}
@@ -880,17 +953,22 @@ export const HangarView: React.FC<HangarViewProps> = ({
               <div>
                 <h3 className="text-lg font-bold text-amber-400 flex items-center gap-2">
                   <PackagePlus className="w-5 h-5" />
-                  Catalyst ForcePacks & Box-Sets hinzufügen
+                  {tr(
+                    'Add Catalyst ForcePacks & Box Sets',
+                    'Catalyst ForcePacks & Box-Sets hinzufügen'
+                  )}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Wähle mehrere Boxen per Checkbox oder füge sie direkt mit 1
-                  Klick hinzu.
+                  {tr(
+                    'Select multiple boxes via checkbox or add them directly with 1 click.',
+                    'Wähle mehrere Boxen per Checkbox oder füge sie direkt mit 1 Klick hinzu.'
+                  )}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPackModalOpen(false)}
-                aria-label="Schließen"
+                aria-label={tr('Close', 'Schließen')}
                 className="min-w-[44px] min-h-[44px] rounded-lg bg-cockpit-card border border-cockpit-border flex items-center justify-center text-slate-300 hover:text-white"
               >
                 <X className="w-5 h-5" />
@@ -905,7 +983,10 @@ export const HangarView: React.FC<HangarViewProps> = ({
                   type="text"
                   value={packSearch}
                   onChange={(e) => setPackSearch(e.target.value)}
-                  placeholder="Box oder enthaltenen Mech suchen (z. B. Timber Wolf, Armored Combat)..."
+                  placeholder={tr(
+                    'Search box or included Mech (e.g. Timber Wolf, Armored Combat)...',
+                    'Box oder enthaltenen Mech suchen (z. B. Timber Wolf, Armored Combat)...'
+                  )}
                   className="w-full min-h-[44px] pl-10 pr-4 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
@@ -913,12 +994,12 @@ export const HangarView: React.FC<HangarViewProps> = ({
               <div className="flex flex-wrap gap-2">
                 {(
                   [
-                    ['ALL', 'Alle'],
-                    ['Starter Box', 'Starter-Boxen'],
-                    ['Inner Sphere', 'Inner Sphere'],
-                    ['Clan', 'Clan'],
-                    ['ComStar', 'ComStar'],
-                    ['Mercenary', 'Söldner']
+                    ['ALL', tr('All', 'Alle')],
+                    ['Starter Box', tr('Starter Boxes', 'Starter-Boxen')],
+                    ['Inner Sphere', tr('Inner Sphere', 'Inner Sphere')],
+                    ['Clan', tr('Clan', 'Clan')],
+                    ['ComStar', tr('ComStar', 'ComStar')],
+                    ['Mercenary', tr('Mercenaries', 'Söldner')]
                   ] as const
                 ).map(([val, label]) => (
                   <button
@@ -942,6 +1023,12 @@ export const HangarView: React.FC<HangarViewProps> = ({
               {filteredForcePacks.map((pack) => {
                 const isChecked = selectedPackIds.includes(pack.id);
                 const addedCount = justAddedPackIds[pack.id] || 0;
+                const factionDisplay =
+                  pack.faction === 'Starter Box'
+                    ? tr('Starter Box', 'Starter-Box')
+                    : pack.faction === 'Mercenary'
+                    ? tr('Mercenary', 'Söldner')
+                    : pack.faction;
                 return (
                   <div
                     key={pack.id}
@@ -974,7 +1061,8 @@ export const HangarView: React.FC<HangarViewProps> = ({
                               {pack.name}
                             </div>
                             <div className="text-xs text-cyan-300 mt-0.5">
-                              {pack.faction} • {pack.minis.length} Mechs
+                              {factionDisplay} • {pack.minis.length}{' '}
+                              {tr('Mechs', 'Mechs')}
                             </div>
                           </div>
                         </button>
@@ -987,8 +1075,8 @@ export const HangarView: React.FC<HangarViewProps> = ({
                           <Plus className="w-4 h-4" />
                           <span>
                             {addedCount > 0
-                              ? `Hinzugefügt (${addedCount}×)`
-                              : '1-Klick'}
+                              ? tr(`Added (${addedCount}×)`, `Hinzugefügt (${addedCount}×)`)
+                              : tr('1-Click', '1-Klick')}
                           </span>
                         </button>
                       </div>
@@ -1024,11 +1112,17 @@ export const HangarView: React.FC<HangarViewProps> = ({
               <div className="text-sm text-slate-300">
                 {selectedPackIds.length > 0 ? (
                   <span className="text-amber-400 font-bold">
-                    {selectedPackIds.length} ForcePack(s) markiert
+                    {tr(
+                      `${selectedPackIds.length} ForcePack(s) selected`,
+                      `${selectedPackIds.length} ForcePack(s) markiert`
+                    )}
                   </span>
                 ) : (
                   <span className="text-slate-400">
-                    Markiere mehrere Packs oder nutze „1-Klick“
+                    {tr(
+                      'Select multiple ForcePacks or use "1-Click"',
+                      'Markiere mehrere Packs oder nutze „1-Klick“'
+                    )}
                   </span>
                 )}
               </div>
@@ -1039,7 +1133,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                   onClick={() => setPackModalOpen(false)}
                   className="min-h-[44px] px-4 rounded-lg bg-cockpit-card border border-cockpit-border text-slate-200 font-semibold"
                 >
-                  Fertig
+                  {tr('Done', 'Fertig')}
                 </button>
                 {selectedPackIds.length > 0 && (
                   <button
@@ -1048,7 +1142,12 @@ export const HangarView: React.FC<HangarViewProps> = ({
                     className="min-h-[44px] px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold flex items-center gap-2"
                   >
                     <PackagePlus className="w-4 h-4" />
-                    <span>Auswahl hinzufügen ({selectedPackIds.length})</span>
+                    <span>
+                      {tr(
+                        `Add Selected (${selectedPackIds.length})`,
+                        `Auswahl hinzufügen (${selectedPackIds.length})`
+                      )}
+                    </span>
                   </button>
                 )}
               </div>
@@ -1066,10 +1165,13 @@ export const HangarView: React.FC<HangarViewProps> = ({
                 <FileSpreadsheet className="w-5 h-5 text-emerald-400" />
                 <div>
                   <h3 className="text-lg font-bold text-slate-100">
-                    Miniaturen-Liste / CSV importieren
+                    {tr('CSV / Text Import', 'Miniaturen-Liste / CSV importieren')}
                   </h3>
                   <p className="text-xs text-slate-400">
-                    CSV-Tabelle oder einfache Textliste (z. B. „2x Warhammer“, „Mad Cat“, „Atlas (AS7-D)“)
+                    {tr(
+                      'CSV spreadsheet or plain text list (e.g. "2x Warhammer", "Mad Cat", "Atlas (AS7-D)")',
+                      'CSV-Tabelle oder einfache Textliste (z. B. „2x Warhammer“, „Mad Cat“, „Atlas (AS7-D)“)'
+                    )}
                   </p>
                 </div>
               </div>
@@ -1077,7 +1179,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                 type="button"
                 onClick={() => setImportModalOpen(false)}
                 className="min-w-[44px] min-h-[44px] rounded-lg bg-cockpit-card hover:bg-slate-700 border border-cockpit-border text-slate-300 flex items-center justify-center"
-                aria-label="Schließen"
+                aria-label={tr('Close', 'Schließen')}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1091,7 +1193,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                   className="min-h-[44px] px-3.5 rounded-lg bg-cockpit-card hover:bg-slate-700 border border-cockpit-border text-slate-100 text-sm font-semibold flex items-center gap-2"
                 >
                   <Upload className="w-4 h-4 text-cyan-400" />
-                  <span>.csv / .txt Datei wählen</span>
+                  <span>{tr('Choose .csv / .txt File', '.csv / .txt Datei wählen')}</span>
                 </button>
                 <input
                   ref={csvFileInputRef}
@@ -1111,7 +1213,12 @@ export const HangarView: React.FC<HangarViewProps> = ({
                     className="min-h-[44px] px-3.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-sm font-semibold flex items-center gap-2"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    <span>Meine Sammlung ({DEFAULT_HANGAR_MINIATURES.length} Minis) laden</span>
+                    <span>
+                      {tr(
+                        `Load My ${DEFAULT_HANGAR_MINIATURES.length} Minis`,
+                        `Meine Sammlung (${DEFAULT_HANGAR_MINIATURES.length} Minis) laden`
+                      )}
+                    </span>
                   </button>
                 )}
               </div>
@@ -1120,14 +1227,17 @@ export const HangarView: React.FC<HangarViewProps> = ({
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
                 rows={6}
-                placeholder={`CSV oder Textliste hier einfügen, z. B.:\n2x Warhammer\n1x Timber Wolf\nAtlas (AS7-D)\n\nOder deine komplette CSV mit Kopfzeile (Nr,Mech,Alias,...,ForcePack,...)`}
+                placeholder={tr(
+                  `Paste CSV or text list here, e.g.:\n2x Warhammer\n1x Timber Wolf\nAtlas (AS7-D)\n\nOr your full CSV with header row (No,Mech,Alias,...,ForcePack,...)`,
+                  `CSV oder Textliste hier einfügen, z. B.:\n2x Warhammer\n1x Timber Wolf\nAtlas (AS7-D)\n\nOder deine komplette CSV mit Kopfzeile (Nr,Mech,Alias,...,ForcePack,...)`
+                )}
                 className="w-full rounded-xl bg-cockpit-bg border border-cockpit-border px-3.5 py-2.5 text-sm font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
               />
 
               {/* Mode toggle */}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Import-Modus:
+                  {tr('Import Mode:', 'Import-Modus:')}
                 </span>
                 <button
                   type="button"
@@ -1138,7 +1248,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                       : 'bg-cockpit-card border-cockpit-border text-slate-400'
                   }`}
                 >
-                  Zum Hangar hinzufügen
+                  {tr('Append to Hangar', 'Zum Hangar hinzufügen')}
                 </button>
                 <button
                   type="button"
@@ -1149,7 +1259,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                       : 'bg-cockpit-card border-cockpit-border text-slate-400'
                   }`}
                 >
-                  Bestehenden Hangar ersetzen
+                  {tr('Replace Existing Hangar', 'Bestehenden Hangar ersetzen')}
                 </button>
               </div>
 
@@ -1158,19 +1268,22 @@ export const HangarView: React.FC<HangarViewProps> = ({
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="px-2 py-1 rounded bg-cockpit-card border border-cockpit-border text-slate-200 font-semibold">
-                      Format: {importPreview.format.toUpperCase()} • {importPreview.totalMinis} Minis
+                      {tr('Format:', 'Format:')} {importPreview.format.toUpperCase()} •{' '}
+                      {importPreview.totalMinis} {tr('Minis', 'Minis')}
                     </span>
                     <span className="px-2 py-1 rounded bg-emerald-500/15 text-emerald-300 font-semibold">
-                      ✓ {importPreview.matchedCount} direkt erkannt
+                      ✓ {importPreview.matchedCount}{' '}
+                      {tr('matched directly', 'direkt erkannt')}
                     </span>
                     {importPreview.aliasCount > 0 && (
                       <span className="px-2 py-1 rounded bg-amber-500/15 text-amber-300 font-semibold">
-                        ↔ {importPreview.aliasCount} per Alias zugeordnet
+                        ↔ {importPreview.aliasCount}{' '}
+                        {tr('mapped via alias', 'per Alias zugeordnet')}
                       </span>
                     )}
                     {importPreview.unknownCount > 0 && (
                       <span className="px-2 py-1 rounded bg-red-500/15 text-red-300 font-semibold">
-                        ! {importPreview.unknownCount} unbekannt
+                        ! {importPreview.unknownCount} {tr('unknown', 'unbekannt')}
                       </span>
                     )}
                   </div>
@@ -1191,7 +1304,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                             </span>
                             {item.status === 'alias' && (
                               <span className="text-amber-300">
-                                (aus „{item.rawName}“)
+                                ({tr(`from "${item.rawName}"`, `aus „${item.rawName}“`)})
                               </span>
                             )}
                             {item.exactModel && (
@@ -1210,12 +1323,12 @@ export const HangarView: React.FC<HangarViewProps> = ({
                           {item.status === 'unknown' ? (
                             <span className="inline-flex items-center gap-1 text-red-400 font-semibold">
                               <AlertTriangle className="w-3.5 h-3.5" />
-                              0 Varianten
+                              {tr('0 Variants', '0 Varianten')}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-emerald-400 font-mono">
                               <Check className="w-3.5 h-3.5" />
-                              {item.variantCount} Var.
+                              {item.variantCount} {tr('Var.', 'Var.')}
                             </span>
                           )}
                         </div>
@@ -1232,7 +1345,7 @@ export const HangarView: React.FC<HangarViewProps> = ({
                 onClick={() => setImportModalOpen(false)}
                 className="min-h-[44px] px-4 rounded-lg bg-cockpit-card border border-cockpit-border text-slate-200 font-semibold"
               >
-                Abbrechen
+                {tr('Cancel', 'Abbrechen')}
               </button>
               <button
                 type="button"
@@ -1242,7 +1355,10 @@ export const HangarView: React.FC<HangarViewProps> = ({
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>
-                  {importPreview.totalMinis} Miniaturen importieren
+                  {tr(
+                    `Import ${importPreview.totalMinis} Miniatures`,
+                    `${importPreview.totalMinis} Miniaturen importieren`
+                  )}
                 </span>
               </button>
             </div>

@@ -54,6 +54,7 @@ import {
   getStoredTheme,
   type UiTheme
 } from './services/theme';
+import { useI18n } from './i18n/I18nContext';
 import {
   pushUserCloudSection,
   signInWithGoogleAccount,
@@ -89,6 +90,7 @@ function downloadTextFile(filename: string, content: string, mime = 'text/plain;
 }
 
 export default function App() {
+  const { lang, toggleLang, tr } = useI18n();
   const [activeTab, setActiveTab] = useState<AppTab>('combat');
   const [catalog, setCatalog] = useState<MechCatalogSummary[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -155,18 +157,31 @@ export default function App() {
   const handleToggleTheme = useCallback(() => {
     setUiTheme((prev) => {
       const next: UiTheme = prev === 'crt80s' ? 'modern' : 'crt80s';
-      showToast(next === 'crt80s' ? '80er Tactical HUD aktiv' : 'Modern Dark Design aktiv');
+      showToast(
+        next === 'crt80s'
+          ? tr('80s Tactical HUD active', '80er Tactical HUD aktiv')
+          : tr('Modern Dark theme active', 'Modern Dark Design aktiv')
+      );
       return next;
     });
-  }, [showToast]);
+  }, [showToast, tr]);
 
   const handleToggleScanlines = useCallback(() => {
     setScanlines((prev) => {
       const next = !prev;
-      showToast(next ? 'CRT-Scanlines ein' : 'CRT-Scanlines aus');
+      showToast(
+        next
+          ? tr('CRT Scanlines ON', 'CRT-Scanlines ein')
+          : tr('CRT Scanlines OFF', 'CRT-Scanlines aus')
+      );
       return next;
     });
-  }, [showToast]);
+  }, [showToast, tr]);
+
+  const handleToggleLanguage = useCallback(() => {
+    toggleLang();
+    showToast(lang === 'en' ? 'Sprache: Deutsch' : 'Language: English');
+  }, [toggleLang, lang, showToast]);
 
   const resolveMechById = useCallback(
     async (mechId: string, provided?: MechRecord): Promise<MechRecord | null> => {
@@ -969,21 +984,21 @@ export default function App() {
     () => [
       {
         id: 'combat',
-        label: 'Gefecht',
-        shortLabel: 'Gefecht',
+        label: tr('Combat', 'Gefecht'),
+        shortLabel: tr('Combat', 'Gefecht'),
         icon: <Crosshair className="w-5 h-5" />,
         badge: combatMechs.length || undefined
       },
       {
         id: 'matchmaker',
-        label: '1v1 Match',
+        label: tr('1v1 Match', '1v1 Match'),
         shortLabel: '1v1',
         icon: <Swords className="w-5 h-5" />
       },
       {
         id: 'templates',
-        label: 'Vorlagen',
-        shortLabel: 'Vorlagen',
+        label: tr('Templates', 'Vorlagen'),
+        shortLabel: tr('Templates', 'Vorlagen'),
         icon: <Bookmark className="w-5 h-5" />,
         badge: templates.length || undefined
       },
@@ -1008,7 +1023,7 @@ export default function App() {
         badge: customMechs.length || undefined
       }
     ],
-    [combatMechs.length, templates.length, hangar, customMechs.length]
+    [combatMechs.length, templates.length, hangar, customMechs.length, tr]
   );
 
   return (
@@ -1034,8 +1049,11 @@ export default function App() {
               </div>
               <p className="text-[10px] text-slate-400 font-mono hidden xl:block">
                 {catalogLoading
-                  ? 'LADE MEGAMEK-KATALOG...'
-                  : `${catalog.length.toLocaleString('de-DE')} MECHS OFFLINE BEREIT`}
+                  ? tr('LOADING MEGAMEK CATALOG...', 'LADE MEGAMEK-KATALOG...')
+                  : tr(
+                      `${catalog.length.toLocaleString('en-US')} MECHS READY OFFLINE`,
+                      `${catalog.length.toLocaleString('de-DE')} MECHS OFFLINE BEREIT`
+                    )}
               </p>
             </div>
           </div>
@@ -1074,14 +1092,23 @@ export default function App() {
 
           {/* Header Actions */}
           <div className="flex items-center gap-1 shrink-0">
+            {/* Language Toggle (EN / DE, English default) */}
+            <button
+              onClick={handleToggleLanguage}
+              className="flex items-center justify-center px-2 py-2 min-h-[42px] min-w-[38px] rounded-lg bg-cockpit-card hover:bg-cockpit-panel border border-cockpit-border text-cockpit-accent text-xs font-mono font-extrabold uppercase transition"
+              title={tr('Switch language (English / Deutsch)', 'Sprache wechseln (English / Deutsch)')}
+            >
+              {lang.toUpperCase()}
+            </button>
+
             {/* Theme Toggle (80s CRT vs Modern) */}
             <button
               onClick={handleToggleTheme}
               className="flex items-center justify-center gap-1 px-2 py-2 min-h-[42px] min-w-[40px] rounded-lg bg-cockpit-card hover:bg-cockpit-panel border border-cockpit-border text-cockpit-accent text-xs font-mono font-semibold transition"
               title={
                 uiTheme === 'crt80s'
-                  ? 'Theme wechseln (aktuell: 80er Tactical HUD)'
-                  : 'Theme wechseln (aktuell: Modern Dark)'
+                  ? tr('Switch theme (current: 80s Tactical HUD)', 'Theme wechseln (aktuell: 80er Tactical HUD)')
+                  : tr('Switch theme (current: Modern Dark)', 'Theme wechseln (aktuell: Modern Dark)')
               }
             >
               <Monitor className="w-4 h-4" />
@@ -1099,7 +1126,11 @@ export default function App() {
                     ? 'bg-cockpit-accent/15 border-cockpit-accent/50 text-cockpit-accent'
                     : 'bg-cockpit-card border-cockpit-border text-slate-400'
                 }`}
-                title={scanlines ? 'CRT-Scanlines ausschalten' : 'CRT-Scanlines einschalten'}
+                title={
+                  scanlines
+                    ? tr('Turn CRT scanlines off', 'CRT-Scanlines ausschalten')
+                    : tr('Turn CRT scanlines on', 'CRT-Scanlines einschalten')
+                }
               >
                 <Sparkles className="w-4 h-4" />
               </button>
@@ -1113,7 +1144,7 @@ export default function App() {
                   ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
                   : 'bg-cockpit-card hover:bg-cockpit-panel border-cockpit-border text-slate-300'
               }`}
-              title="Konto & Cloud-Sync (Google / Backup)"
+              title={tr('Account & Cloud Sync (Google / Backup)', 'Konto & Cloud-Sync (Google / Backup)')}
             >
               {authUser ? <Cloud className="w-4 h-4" /> : <UserIcon className="w-4 h-4" />}
               <span className="hidden xl:inline">
@@ -1136,10 +1167,10 @@ export default function App() {
             <button
               onClick={() => setShareOpen(true)}
               className="flex items-center gap-1 px-2 sm:px-2.5 py-2 min-h-[42px] min-w-[40px] rounded-lg bg-cockpit-cyan/15 hover:bg-cockpit-cyan/25 border border-cockpit-cyan/50 text-cockpit-cyan text-xs font-semibold transition"
-              title="Mit Kumpel teilen (QR / Live-Raum)"
+              title={tr('Share with opponent (QR / Live Room)', 'Mit Kumpel teilen (QR / Live-Raum)')}
             >
               <Share2 className="w-4 h-4" />
-              <span className="hidden xl:inline">Teilen</span>
+              <span className="hidden xl:inline">{tr('Share', 'Teilen')}</span>
             </button>
 
             <input

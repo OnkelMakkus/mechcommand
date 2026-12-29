@@ -130,33 +130,33 @@ export function calculateGatorForWeapon(
 
   const targetMoveMod = ctx.targetMovementMod;
   const parts: Array<[string, number]> = [];
-  if (ctx.targetJumping) parts.push(['Sprung', 1]);
-  if (ctx.lightWoods > 0) parts.push(['L.Wald', ctx.lightWoods]);
-  if (ctx.heavyWoods > 0) parts.push(['H.Wald', ctx.heavyWoods * 2]);
-  if (ctx.partialCover) parts.push(['Deckung', 1]);
-  if (ctx.targetProne === 'adjacent') parts.push(['Liegend(nah)', -2]);
-  if (ctx.targetProne === 'ranged') parts.push(['Liegend(fern)', 1]);
-  if (ctx.targetImmobile) parts.push(['Bewegungsunf.', -4]);
-  if (ctx.secondaryTarget === 'front') parts.push(['2.Ziel', 1]);
-  if (ctx.secondaryTarget === 'rear_side') parts.push(['2.Ziel', 2]);
-  if (ctx.otherMod !== 0) parts.push(['Sonst', ctx.otherMod]);
+  if (ctx.targetJumping) parts.push(['Jump', 1]);
+  if (ctx.lightWoods > 0) parts.push(['LWoods', ctx.lightWoods]);
+  if (ctx.heavyWoods > 0) parts.push(['HWoods', ctx.heavyWoods * 2]);
+  if (ctx.partialCover) parts.push(['Cover', 1]);
+  if (ctx.targetProne === 'adjacent') parts.push(['Prone(adj)', -2]);
+  if (ctx.targetProne === 'ranged') parts.push(['Prone(rng)', 1]);
+  if (ctx.targetImmobile) parts.push(['Immobile', -4]);
+  if (ctx.secondaryTarget === 'front') parts.push(['2ndTgt', 1]);
+  if (ctx.secondaryTarget === 'rear_side') parts.push(['2ndTgt', 2]);
+  if (ctx.otherMod !== 0) parts.push(['Other', ctx.otherMod]);
   const otherMod = parts.reduce((s, [, v]) => s + v, 0);
 
   const sign = (v: number): string => (v >= 0 ? `+${v}` : `${v}`);
   const breakdown: string[] = [`G:${gunnery}`];
-  if (attackerMoveMod) breakdown.push(`Bew:${attackerMoveMod}`);
-  if (heatMod) breakdown.push(`Hitze:${heatMod}`);
+  if (attackerMoveMod) breakdown.push(`Move:${attackerMoveMod}`);
+  if (heatMod) breakdown.push(`Heat:${heatMod}`);
   if (sensorMod) breakdown.push(`Sensor:${sensorMod}`);
   if (armMod) breakdown.push(`Arm:${armMod}`);
   breakdown.push(`TMM:${targetMoveMod}`);
   if (rangeMod !== null && rangeMod > 0) {
-    breakdown.push(`${rangeBand === 'medium' ? 'Med' : 'Lang'}:${sign(rangeMod)}`);
+    breakdown.push(`${rangeBand === 'medium' ? 'Med' : 'Long'}:${sign(rangeMod)}`);
   }
-  if (minRangeMod) breakdown.push(`Min:+${minRangeMod}`);
+  if (minRangeMod) breakdown.push(`MinR:+${minRangeMod}`);
   for (const [label, v] of parts) breakdown.push(`${label}:${sign(v)}`);
 
   if (rangeMod === null) {
-    breakdown.push('AUSSER REICHWEITE');
+    breakdown.push('OUT OF RANGE');
     return {
       gunnery,
       attackerMoveMod,
@@ -364,21 +364,21 @@ export function calculatePsrModifiers(state: CombatMechState, triggers: PsrTrigg
 
   for (const loc of ['LL', 'RL'] as const) {
     if (state.destroyedLocations[loc]) {
-      add(`Bein zerstört (${loc})`, 5);
+      add(`Leg destroyed (${loc})`, 5);
       continue;
     }
-    if (countHitSlots(state, loc, (n) => n === 'hip' || n.includes('hip')) > 0) add(`Hüfte (${loc})`, 2);
-    if (countHitSlots(state, loc, (n) => n.includes('upper leg')) > 0) add(`Oberschenkel (${loc})`, 1);
-    if (countHitSlots(state, loc, (n) => n.includes('lower leg')) > 0) add(`Unterschenkel (${loc})`, 1);
-    if (countHitSlots(state, loc, (n) => n.includes('foot')) > 0) add(`Fuß (${loc})`, 1);
+    if (countHitSlots(state, loc, (n) => n === 'hip' || n.includes('hip')) > 0) add(`Hip (${loc})`, 2);
+    if (countHitSlots(state, loc, (n) => n.includes('upper leg')) > 0) add(`Upper Leg (${loc})`, 1);
+    if (countHitSlots(state, loc, (n) => n.includes('lower leg')) > 0) add(`Lower Leg (${loc})`, 1);
+    if (countHitSlots(state, loc, (n) => n.includes('foot')) > 0) add(`Foot (${loc})`, 1);
   }
 
-  if (triggers.damage20Plus) add('20+ Schaden', 1);
-  if (triggers.standingUp) add('Aufstehen', 0);
-  if (triggers.kicked) add('Tritt', 0);
+  if (triggers.damage20Plus) add('20+ Damage', 1);
+  if (triggers.standingUp) add('Standing Up', 0);
+  if (triggers.kicked) add('Kicked', 0);
   if (triggers.chargeOrDfa) add('Charge/DFA', 0);
-  if (triggers.waterOrIce) add('Wasser/Eis', 0);
-  if (triggers.otherMod) add('Sonstiges', triggers.otherMod);
+  if (triggers.waterOrIce) add('Water/Ice', 0);
+  if (triggers.otherMod) add('Other', triggers.otherMod);
 
   const basePiloting = state.pilot.piloting;
   const totalTarget = basePiloting + modifiers.reduce((s, m) => s + m.mod, 0);

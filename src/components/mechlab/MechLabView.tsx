@@ -38,8 +38,8 @@ import {
 import { WEAPON_DEFS } from '../../data/weapons';
 import { calculateMechBv2 } from '../../engine/bv2';
 import { exportMtf } from '../../engine/mtf';
+import { useI18n } from '../../i18n/I18nContext';
 import {
-  ARMOR_ZONE_LABELS_DE,
   buildAndValidateMech,
   calculateTonnageBreakdown,
   cloneMechToDraft,
@@ -47,16 +47,17 @@ import {
   createMaxArmorForTonnage,
   createZeroArmor,
   getArmorWeight,
+  getArmorZoneLabel,
   getEndoFerroSlotCounts,
   getEngineWeight,
   getGyroWeight,
   getHeatSinkStats,
   getInternalStructureWeight,
   getJumpJetsWeight,
+  getLocationLabel,
   getMaxArmorByLocation,
   getTotalArmorPoints,
   getTotalMaxArmorPoints,
-  LOCATION_LABELS_DE,
   LOCATION_SLOT_CAPACITY,
   lookupWeaponDef
 } from './mechBuilderUtils';
@@ -77,15 +78,22 @@ const TONNAGE_STEPS: number[] = [
   20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100
 ];
 
-const ERA_OPTIONS: Array<{ value: EraTag; label: string }> = [
-  { value: 'Star League', label: 'Sternenbund (2750)' },
-  { value: 'Succession Wars', label: 'Nachfolgekriege (3025)' },
-  { value: 'Clan Invasion', label: 'Clan-Invasion (3050–3058)' },
-  { value: 'Civil War', label: 'Bürgerkrieg (3062)' },
-  { value: 'Jihad', label: 'Jihad (3072)' },
-  { value: 'Dark Age', label: 'Dark Age (3132)' },
-  { value: 'ilClan', label: 'ilClan (3151)' }
+const ERA_OPTIONS: Array<{ value: EraTag; labelEn: string; labelDe: string }> = [
+  { value: 'Star League', labelEn: 'Star League (2750)', labelDe: 'Sternenbund (2750)' },
+  { value: 'Succession Wars', labelEn: 'Succession Wars (3025)', labelDe: 'Nachfolgekriege (3025)' },
+  { value: 'Clan Invasion', labelEn: 'Clan Invasion (3050–3058)', labelDe: 'Clan-Invasion (3050–3058)' },
+  { value: 'Civil War', labelEn: 'Civil War (3062)', labelDe: 'Bürgerkrieg (3062)' },
+  { value: 'Jihad', labelEn: 'Jihad (3072)', labelDe: 'Jihad (3072)' },
+  { value: 'Dark Age', labelEn: 'Dark Age (3132)', labelDe: 'Dark Age (3132)' },
+  { value: 'ilClan', labelEn: 'ilClan (3151)', labelDe: 'ilClan (3151)' }
 ];
+
+const WEIGHT_CLASS_EN: Record<string, string> = {
+  Light: 'Light',
+  Medium: 'Medium',
+  Heavy: 'Heavy',
+  Assault: 'Assault'
+};
 
 const WEIGHT_CLASS_DE: Record<string, string> = {
   Light: 'Leicht',
@@ -124,11 +132,12 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
   onSendToCombat,
   onAddChassisToHangar
 }) => {
+  const { lang, tr } = useI18n();
   const [activeTab, setActiveTab] = useState<MechLabTab>('chassis');
   const [draft, setDraft] = useState<MechRecord>(() => {
     if (initialMech) {
       return initialMech.isCustom
-        ? buildAndValidateMech(initialMech).mech
+        ? buildAndValidateMech(initialMech, lang).mech
         : cloneMechToDraft(initialMech);
     }
     return createBlankMechDraft(50);
@@ -147,11 +156,11 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
     if (!initialMech) return;
     setDraft(
       initialMech.isCustom
-        ? buildAndValidateMech(initialMech).mech
+        ? buildAndValidateMech(initialMech, lang).mech
         : cloneMechToDraft(initialMech)
     );
     setActiveTab('chassis');
-  }, [initialMech]);
+  }, [initialMech, lang]);
 
   useEffect(() => {
     if (!statusMessage) return;
@@ -159,7 +168,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
     return () => window.clearTimeout(timer);
   }, [statusMessage]);
 
-  const validation = useMemo(() => buildAndValidateMech(draft), [draft]);
+  const validation = useMemo(() => buildAndValidateMech(draft, lang), [draft, lang]);
   const validatedMech = validation.mech;
 
   const bv2Details = useMemo(() => calculateMechBv2(validatedMech), [validatedMech]);
@@ -357,7 +366,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
       ...prev,
       armor: createMaxArmorForTonnage(prev.tonnage)
     }));
-    setStatusMessage('Maximale Panzerung verteilt.');
+    setStatusMessage(tr('Maximum armor allocated.', 'Maximale Panzerung verteilt.'));
   };
 
   const handleClearArmor = () => {
@@ -365,7 +374,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
       ...prev,
       armor: createZeroArmor()
     }));
-    setStatusMessage('Gesamte Panzerung entfernt.');
+    setStatusMessage(tr('All armor stripped.', 'Gesamte Panzerung entfernt.'));
   };
 
   const handleAddWeapon = (wDef: WeaponDef) => {
@@ -500,24 +509,36 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
 
   const handleSaveMech = () => {
     onSaveCustomMech(validatedMech);
-    setStatusMessage(`"${validatedMech.fullName}" gespeichert!`);
+    setStatusMessage(
+      tr(`"${validatedMech.fullName}" saved!`, `"${validatedMech.fullName}" gespeichert!`)
+    );
   };
 
   const handleNewBlank = () => {
     const fresh = createBlankMechDraft(validatedMech.tonnage);
     setDraft(fresh);
-    setStatusMessage('Neuer Mech-Entwurf erstellt.');
+    setStatusMessage(tr('New mech draft created.', 'Neuer Mech-Entwurf erstellt.'));
   };
 
   const handleCloneCurrent = () => {
     const cloned = cloneMechToDraft(validatedMech);
     setDraft(cloned);
-    setStatusMessage(`Kopie "${cloned.fullName}" erstellt.`);
+    setStatusMessage(
+      tr(`Clone "${cloned.fullName}" created.`, `Kopie "${cloned.fullName}" erstellt.`)
+    );
   };
 
   const isValid = validation.errors.length === 0;
   const minWalkForTonnage = Math.max(1, Math.ceil(100 / validatedMech.tonnage));
   const maxWalkForTonnage = Math.max(1, Math.floor(400 / validatedMech.tonnage));
+  const getWeightClassLabel = (wc: string) =>
+    tr(WEIGHT_CLASS_EN[wc] ?? wc, WEIGHT_CLASS_DE[wc] ?? wc);
+  const getRulesLevelLabel = (rl: string) =>
+    rl === 'Introductory'
+      ? tr('Introductory', 'Einführung (IntroTech)')
+      : rl === 'Standard'
+      ? tr('Standard', 'Standard')
+      : rl;
 
   return (
     <div className="flex flex-col gap-4 pb-10 text-slate-100">
@@ -535,12 +556,13 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                   {validatedMech.fullName}
                 </h2>
                 <span className="text-xs px-2 py-0.5 rounded bg-cockpit-card border border-cockpit-border text-cyan-300 font-medium">
-                  {validatedMech.tonnage}t • {WEIGHT_CLASS_DE[validatedMech.weightClass]}
+                  {validatedMech.tonnage}t • {getWeightClassLabel(validatedMech.weightClass)}
                 </span>
               </div>
               <p className="text-xs text-slate-400 truncate">
-                {validatedMech.techBase} • {validatedMech.engineRating}{' '}
-                {validatedMech.engineType} Reaktor • {validatedMech.rulesLevel}
+                {tr('Custom MechLab', 'Custom Mech-Lab')} • {validatedMech.techBase} •{' '}
+                {validatedMech.engineRating} {validatedMech.engineType}{' '}
+                {tr('Engine', 'Reaktor')} • {getRulesLevelLabel(validatedMech.rulesLevel)}
               </p>
             </div>
           </div>
@@ -551,19 +573,19 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               type="button"
               onClick={handleNewBlank}
               className="min-h-[44px] px-3 py-2 rounded-lg bg-cockpit-card hover:bg-slate-800 border border-cockpit-border text-slate-200 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors"
-              title="Neuer leerer Entwurf"
+              title={tr('New blank draft', 'Neuer leerer Entwurf')}
             >
               <RotateCcw className="w-4 h-4 text-cyan-400" />
-              <span className="hidden sm:inline">Neu</span>
+              <span className="hidden sm:inline">{tr('New', 'Neu')}</span>
             </button>
             <button
               type="button"
               onClick={() => triggerMtfDownload(validatedMech)}
               className="min-h-[44px] px-3 py-2 rounded-lg bg-cockpit-card hover:bg-slate-800 border border-cyan-500/40 text-cyan-300 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors"
-              title="Als MegaMekLab .mtf Datei exportieren"
+              title={tr('Export as MegaMekLab .mtf file', 'Als MegaMekLab .mtf Datei exportieren')}
             >
               <Download className="w-4 h-4" />
-              <span>.MTF</span>
+              <span>{tr('Export .mtf', '.MTF')}</span>
             </button>
             <button
               type="button"
@@ -571,7 +593,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               className="min-h-[44px] px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow transition-colors"
             >
               <Save className="w-4 h-4" />
-              <span>Speichern</span>
+              <span>{tr('Save', 'Speichern')}</span>
             </button>
           </div>
         </div>
@@ -587,7 +609,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             }`}
           >
             <div className="text-[11px] uppercase tracking-wider text-slate-400">
-              Tonnage
+              {tr('Tonnage', 'Tonnage')}
             </div>
             <div className="text-sm sm:text-base font-bold mt-0.5 flex items-baseline gap-1">
               <span
@@ -603,27 +625,35 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             </div>
             <div className="text-[11px] text-slate-400">
               {validation.remainingTonnage >= 0
-                ? `${validation.remainingTonnage.toFixed(1)} t frei`
-                : `${Math.abs(validation.remainingTonnage).toFixed(1)} t Übergewicht`}
+                ? tr(
+                    `${validation.remainingTonnage.toFixed(1)} t free`,
+                    `${validation.remainingTonnage.toFixed(1)} t frei`
+                  )
+                : tr(
+                    `${Math.abs(validation.remainingTonnage).toFixed(1)} t overweight`,
+                    `${Math.abs(validation.remainingTonnage).toFixed(1)} t Übergewicht`
+                  )}
             </div>
           </div>
 
           {/* Movement MP */}
           <div className="rounded-lg p-2.5 bg-cockpit-card border border-cockpit-border">
             <div className="text-[11px] uppercase tracking-wider text-slate-400">
-              Bewegung (MP)
+              {tr('Movement (MP)', 'Bewegung (MP)')}
             </div>
             <div className="text-sm sm:text-base font-bold text-cyan-300 mt-0.5">
               {validatedMech.walkMP} / {validatedMech.runMP} / {validatedMech.jumpMP}
             </div>
-            <div className="text-[11px] text-slate-400">Gehen / Laufen / Springen</div>
+            <div className="text-[11px] text-slate-400">
+              {tr('Walk / Run / Jump', 'Gehen / Laufen / Springen')}
+            </div>
           </div>
 
           {/* Heat Dissipation vs Alpha */}
           <div className="rounded-lg p-2.5 bg-cockpit-card border border-cockpit-border">
             <div className="text-[11px] uppercase tracking-wider text-slate-400 flex items-center gap-1">
               <Flame className="w-3.5 h-3.5 text-amber-400" />
-              Hitze (Kühlung / Alpha)
+              {tr('Heat (Sink / Alpha)', 'Hitze (Kühlung / Alpha)')}
             </div>
             <div className="text-sm sm:text-base font-bold mt-0.5">
               <span className="text-emerald-400">{validatedMech.heatDissipation}</span>
@@ -639,23 +669,29 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               </span>
             </div>
             <div className="text-[11px] text-slate-400">
-              Delta:{' '}
+              {tr('Delta:', 'Delta:')}{' '}
               {alphaHeat - validatedMech.heatDissipation > 0
-                ? `+${alphaHeat - validatedMech.heatDissipation} Hitze`
-                : `${alphaHeat - validatedMech.heatDissipation} Reserve`}
+                ? tr(
+                    `+${alphaHeat - validatedMech.heatDissipation} Heat`,
+                    `+${alphaHeat - validatedMech.heatDissipation} Hitze`
+                  )
+                : tr(
+                    `${alphaHeat - validatedMech.heatDissipation} Reserve`,
+                    `${alphaHeat - validatedMech.heatDissipation} Reserve`
+                  )}
             </div>
           </div>
 
           {/* Live BV2 */}
           <div className="rounded-lg p-2.5 bg-cockpit-card border border-amber-500/40">
             <div className="text-[11px] uppercase tracking-wider text-amber-300 font-semibold">
-              Live BV2
+              {tr('Live BV2', 'Live BV2')}
             </div>
             <div className="text-base sm:text-lg font-extrabold text-amber-400 mt-0.5">
-              {bv2Details.total.toLocaleString('de-DE')}
+              {bv2Details.total.toLocaleString(lang === 'de' ? 'de-DE' : 'en-US')}
             </div>
             <div className="text-[11px] text-slate-300 truncate">
-              Def: {Math.round(bv2Details.defensive)} • Off:{' '}
+              {tr('Def', 'Def')}: {Math.round(bv2Details.defensive)} • {tr('Off', 'Off')}:{' '}
               {Math.round(bv2Details.offensive)}
             </div>
           </div>
@@ -671,29 +707,33 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             }`}
           >
             <div className="text-[11px] uppercase tracking-wider text-slate-300 flex items-center justify-between">
-              <span>Status</span>
-              <span className="underline text-[10px]">Details</span>
+              <span>{tr('Status', 'Status')}</span>
+              <span className="underline text-[10px]">{tr('Details', 'Details')}</span>
             </div>
             <div className="flex items-center gap-1.5 mt-0.5">
               {isValid ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span className="text-xs sm:text-sm font-bold text-emerald-300">
-                    Regelkonform
+                    {tr('Legal / Valid', 'Regelkonform')}
                   </span>
                 </>
               ) : (
                 <>
                   <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
                   <span className="text-xs sm:text-sm font-bold text-red-300">
-                    {validation.errors.length} Fehler
+                    {validation.errors.length}{' '}
+                    {validation.errors.length === 1
+                      ? tr('Error', 'Fehler')
+                      : tr('Errors', 'Fehler')}
                   </span>
                 </>
               )}
             </div>
             <div className="text-[11px] text-slate-400 truncate">
               {isValid
-                ? validation.warnings[0] ?? 'Bereit für Gefecht & Export'
+                ? validation.warnings[0] ??
+                  tr('Ready for Combat & Export', 'Bereit für Gefecht & Export')
                 : validation.errors[0]}
             </div>
           </button>
@@ -724,8 +764,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               <div className="flex items-center gap-2 text-emerald-300">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                 <span>
-                  Alle Konstruktionsregeln erfüllt. Speed-Faktor:{' '}
-                  {bv2Details.speedFactor.toFixed(2)}
+                  {tr(
+                    `All construction rules satisfied. Speed Factor: ${bv2Details.speedFactor.toFixed(2)}`,
+                    `Alle Konstruktionsregeln erfüllt. Speed-Faktor: ${bv2Details.speedFactor.toFixed(2)}`
+                  )}
                 </span>
               </div>
             )}
@@ -745,7 +787,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
           }`}
         >
           <Sliders className="w-4 h-4 shrink-0" />
-          <span>Chassis & Antrieb</span>
+          <span>{tr('Chassis & Engine', 'Chassis & Antrieb')}</span>
         </button>
 
         <button
@@ -759,7 +801,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
         >
           <Shield className="w-4 h-4 shrink-0" />
           <span>
-            Panzerung ({totalArmorPoints}/{totalMaxArmorPoints})
+            {tr('Armor', 'Panzerung')} ({totalArmorPoints}/{totalMaxArmorPoints})
           </span>
         </button>
 
@@ -774,7 +816,8 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
         >
           <Crosshair className="w-4 h-4 shrink-0" />
           <span>
-            Waffen & Muni ({validatedMech.weapons.length + validatedMech.ammoBins.length})
+            {tr('Weapons & Ammo', 'Waffen & Muni')} (
+            {validatedMech.weapons.length + validatedMech.ammoBins.length})
           </span>
         </button>
 
@@ -788,7 +831,9 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
           }`}
         >
           <FolderOpen className="w-4 h-4 shrink-0" />
-          <span>Meine Custom Mechs ({customMechs.length})</span>
+          <span>
+            {tr('My Custom Mechs', 'Meine Custom Mechs')} ({customMechs.length})
+          </span>
         </button>
       </div>
 
@@ -799,13 +844,13 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
           <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-4 space-y-4">
             <h3 className="text-sm font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
               <Cpu className="w-4 h-4" />
-              Grunddaten & Chassis
+              {tr('Identity & Chassis', 'Grunddaten & Chassis')}
             </h3>
 
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Chassis-Name
+                  {tr('Chassis Name', 'Chassis-Name')}
                 </label>
                 <input
                   type="text"
@@ -813,14 +858,14 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                   onChange={(e) =>
                     updateDraft((prev) => ({ ...prev, chassis: e.target.value }))
                   }
-                  placeholder="z.B. Warhammer"
+                  placeholder={tr('e.g. Warhammer', 'z.B. Warhammer')}
                   className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-cockpit-bg border border-cockpit-border text-slate-100 focus:outline-none focus:border-cyan-400"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Modell / Variante
+                  {tr('Model / Variant', 'Modell / Variante')}
                 </label>
                 <input
                   type="text"
@@ -828,14 +873,14 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                   onChange={(e) =>
                     updateDraft((prev) => ({ ...prev, model: e.target.value }))
                   }
-                  placeholder="z.B. WHM-6R-CUSTOM"
+                  placeholder={tr('e.g. WHM-6R-CUSTOM', 'z.B. WHM-6R-CUSTOM')}
                   className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-cockpit-bg border border-cockpit-border text-slate-100 focus:outline-none focus:border-cyan-400"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Tonnage (20 – 100 t)
+                  {tr('Tonnage (20 – 100 t)', 'Tonnage (20 – 100 t)')}
                 </label>
                 <select
                   value={validatedMech.tonnage}
@@ -844,14 +889,14 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                 >
                   {TONNAGE_STEPS.map((t) => (
                     <option key={t} value={t}>
-                      {t} Tonnen (
+                      {t} {tr('Tons', 'Tonnen')} (
                       {t <= 35
-                        ? 'Leicht'
+                        ? tr('Light', 'Leicht')
                         : t <= 55
-                        ? 'Mittel'
+                        ? tr('Medium', 'Mittel')
                         : t <= 75
-                        ? 'Schwer'
-                        : 'Überschwer'}
+                        ? tr('Heavy', 'Schwer')
+                        : tr('Assault', 'Überschwer')}
                       )
                     </option>
                   ))}
@@ -860,7 +905,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Tech-Basis
+                  {tr('Tech Base', 'Tech-Basis')}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   {(['Inner Sphere', 'Clan'] as TechBase[]).map((tb) => (
@@ -882,7 +927,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Ära
+                  {tr('Era', 'Ära')}
                 </label>
                 <select
                   value={validatedMech.era}
@@ -896,7 +941,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                 >
                   {ERA_OPTIONS.map((eraOpt) => (
                     <option key={eraOpt.value} value={eraOpt.value}>
-                      {eraOpt.label}
+                      {tr(eraOpt.labelEn, eraOpt.labelDe)}
                     </option>
                   ))}
                 </select>
@@ -907,13 +952,17 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
           {/* Center Column: Engine & Movement */}
           <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-4 space-y-4">
             <h3 className="text-sm font-bold uppercase tracking-wider text-amber-400">
-              Antrieb & Bewegung
+              {tr('Engine & Movement', 'Antrieb & Bewegung')}
             </h3>
 
             {/* Engine Type */}
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1">
-                Reaktor-Typ ({getEngineWeight(validatedMech.engineRating, validatedMech.engineType).toFixed(1)} t + Gyro {getGyroWeight(validatedMech.engineRating).toFixed(1)} t)
+                {tr('Engine Type', 'Reaktor-Typ')} (
+                {getEngineWeight(validatedMech.engineRating, validatedMech.engineType).toFixed(
+                  1
+                )}{' '}
+                t + Gyro {getGyroWeight(validatedMech.engineRating).toFixed(1)} t)
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {(['Standard', 'XL'] as EngineType[]).map((et) => (
@@ -931,7 +980,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                   >
                     {et === 'Standard'
                       ? 'Standard Fusion'
-                      : `XL Fusion (${validatedMech.techBase === 'Clan' ? '2' : '3'} Seitentorso-Slots)`}
+                      : tr(
+                          `XL Fusion (${validatedMech.techBase === 'Clan' ? '2' : '3'} Side Torso Slots)`,
+                          `XL Fusion (${validatedMech.techBase === 'Clan' ? '2' : '3'} Seitentorso-Slots)`
+                        )}
                   </button>
                 ))}
               </div>
@@ -942,11 +994,13 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               <div className="flex items-center justify-between mb-2">
                 <div>
                   <div className="text-xs font-semibold text-slate-200">
-                    Geh-MP / Lauf-MP
+                    {tr('Walk MP / Run MP', 'Geh-MP / Lauf-MP')}
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    Reaktor-Rating: {validatedMech.engineRating} (Erlaubt:{' '}
-                    {minWalkForTonnage}–{maxWalkForTonnage} Geh-MP)
+                    {tr(
+                      `Engine Rating: ${validatedMech.engineRating} (Valid: ${minWalkForTonnage}–${maxWalkForTonnage} Walk MP)`,
+                      `Reaktor-Rating: ${validatedMech.engineRating} (Erlaubt: ${minWalkForTonnage}–${maxWalkForTonnage} Geh-MP)`
+                    )}
                   </div>
                 </div>
                 <div className="text-base font-bold text-cyan-300">
@@ -958,17 +1012,19 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                   type="button"
                   onClick={() => handleWalkMpDelta(-1)}
                   disabled={validatedMech.walkMP <= minWalkForTonnage}
+                  aria-label={tr('Decrease Walk MP', 'Geh-MP verringern')}
                   className="min-h-[44px] min-w-[44px] flex-1 rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center text-slate-100"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
                 <div className="px-4 text-sm font-bold text-amber-400">
-                  Rating {validatedMech.engineRating}
+                  {tr('Rating', 'Rating')} {validatedMech.engineRating}
                 </div>
                 <button
                   type="button"
                   onClick={() => handleWalkMpDelta(1)}
                   disabled={validatedMech.walkMP >= maxWalkForTonnage}
+                  aria-label={tr('Increase Walk MP', 'Geh-MP erhöhen')}
                   className="min-h-[44px] min-w-[44px] flex-1 rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center text-slate-100"
                 >
                   <Plus className="w-4 h-4" />
@@ -981,15 +1037,15 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               <div className="flex items-center justify-between mb-2">
                 <div>
                   <div className="text-xs font-semibold text-slate-200">
-                    Sprungdüsen (Jump MP)
+                    {tr('Jump Jets (Jump MP)', 'Sprungdüsen (Jump MP)')}
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    Gewicht:{' '}
+                    {tr('Weight:', 'Gewicht:')}{' '}
                     {getJumpJetsWeight(
                       validatedMech.tonnage,
                       validatedMech.jumpMP
                     ).toFixed(1)}{' '}
-                    t (max. {validatedMech.walkMP} MP)
+                    t ({tr('max', 'max.')} {validatedMech.walkMP} MP)
                   </div>
                 </div>
                 <div className="text-base font-bold text-cyan-300">
@@ -1001,17 +1057,19 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                   type="button"
                   onClick={() => handleJumpMpDelta(-1)}
                   disabled={validatedMech.jumpMP <= 0}
+                  aria-label={tr('Decrease Jump Jets', 'Sprungdüsen verringern')}
                   className="min-h-[44px] min-w-[44px] flex-1 rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center text-slate-100"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
                 <div className="px-4 text-sm font-semibold text-slate-300">
-                  {validatedMech.jumpMP} Düsen
+                  {validatedMech.jumpMP} {tr('Jump Jets', 'Düsen')}
                 </div>
                 <button
                   type="button"
                   onClick={() => handleJumpMpDelta(1)}
                   disabled={validatedMech.jumpMP >= validatedMech.walkMP}
+                  aria-label={tr('Increase Jump Jets', 'Sprungdüsen erhöhen')}
                   className="min-h-[44px] min-w-[44px] flex-1 rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center text-slate-100"
                 >
                   <Plus className="w-4 h-4" />
@@ -1024,15 +1082,17 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-xs font-semibold text-slate-200">
-                    Wärmetauscher ({hsStats.tonnage.toFixed(1)} t)
+                    {tr('Heat Sinks', 'Wärmetauscher')} ({hsStats.tonnage.toFixed(1)} t)
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    {hsStats.engineInternalCount} im Reaktor (0 Slots) •{' '}
-                    {hsStats.externalCount} extern ({hsStats.totalCritSlotsNeeded} Slots)
+                    {tr(
+                      `${hsStats.engineInternalCount} Engine-Internal (0 Slots) • ${hsStats.externalCount} External (${hsStats.totalCritSlotsNeeded} Slots)`,
+                      `${hsStats.engineInternalCount} im Reaktor (0 Slots) • ${hsStats.externalCount} extern (${hsStats.totalCritSlotsNeeded} Slots)`
+                    )}
                   </div>
                 </div>
                 <div className="text-sm font-bold text-emerald-400">
-                  Kühlung {hsStats.dissipation}
+                  {tr('Dissipation', 'Kühlung')} {hsStats.dissipation}
                 </div>
               </div>
 
@@ -1051,8 +1111,11 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                     }`}
                   >
                     {hst === 'Single'
-                      ? 'Einfach (1 Slot)'
-                      : `Doppelt (${validatedMech.techBase === 'Clan' ? '2' : '3'} Slots)`}
+                      ? tr('Single (1 Slot)', 'Einfach (1 Slot)')
+                      : tr(
+                          `Double (${validatedMech.techBase === 'Clan' ? '2' : '3'} Slots)`,
+                          `Doppelt (${validatedMech.techBase === 'Clan' ? '2' : '3'} Slots)`
+                        )}
                   </button>
                 ))}
               </div>
@@ -1062,16 +1125,18 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                   type="button"
                   onClick={() => handleHeatSinkDelta(-1)}
                   disabled={validatedMech.heatSinksCount <= 10}
+                  aria-label={tr('Decrease Heat Sinks', 'Wärmetauscher verringern')}
                   className="min-h-[44px] min-w-[44px] flex-1 rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center text-slate-100"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
                 <div className="px-4 text-sm font-bold text-amber-400">
-                  {validatedMech.heatSinksCount} Stück
+                  {validatedMech.heatSinksCount} {tr('Heat Sinks', 'Stück')}
                 </div>
                 <button
                   type="button"
                   onClick={() => handleHeatSinkDelta(1)}
+                  aria-label={tr('Increase Heat Sinks', 'Wärmetauscher erhöhen')}
                   className="min-h-[44px] min-w-[44px] flex-1 rounded-lg bg-cockpit-bg hover:bg-slate-800 border border-cockpit-border flex items-center justify-center text-slate-100"
                 >
                   <Plus className="w-4 h-4" />
@@ -1083,13 +1148,13 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
           {/* Right Column: Structure, Armor Tech, Arm Actuators & Weight Summary */}
           <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-4 space-y-4">
             <h3 className="text-sm font-bold uppercase tracking-wider text-amber-400">
-              Struktur, Panzerungstyp & Bilanz
+              {tr('Structure, Armor Tech & Tonnage', 'Struktur, Panzerungstyp & Bilanz')}
             </h3>
 
             {/* Structure Type */}
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1">
-                Interne Struktur (
+                {tr('Internal Structure', 'Interne Struktur')} (
                 {getInternalStructureWeight(
                   validatedMech.tonnage,
                   validatedMech.structureType
@@ -1111,8 +1176,11 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                     }`}
                   >
                     {st === 'Standard'
-                      ? 'Standard (0 Slots)'
-                      : `Endo-Stahl (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`}
+                      ? tr('Standard (0 Slots)', 'Standard (0 Slots)')
+                      : tr(
+                          `Endo Steel (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`,
+                          `Endo-Stahl (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`
+                        )}
                   </button>
                 ))}
               </div>
@@ -1121,7 +1189,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             {/* Armor Type */}
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1">
-                Panzerungs-Typ (
+                {tr('Armor Type', 'Panzerungs-Typ')} (
                 {getArmorWeight(
                   totalArmorPoints,
                   validatedMech.armorType,
@@ -1144,8 +1212,11 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                     }`}
                   >
                     {at === 'Standard'
-                      ? 'Standard (16 Pkt/t)'
-                      : `Ferro-Faser (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`}
+                      ? tr('Standard (16 pts/t)', 'Standard (16 Pkt/t)')
+                      : tr(
+                          `Ferro-Fibrous (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`,
+                          `Ferro-Faser (${validatedMech.techBase === 'Clan' ? '7' : '14'} Slots)`
+                        )}
                   </button>
                 ))}
               </div>
@@ -1154,7 +1225,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             {/* Optional Lower Arm / Hand Actuators */}
             <div className="p-3 rounded-lg bg-cockpit-card border border-cockpit-border space-y-2">
               <div className="text-xs font-semibold text-slate-200">
-                Arm-Aktuatoren (für große Arm-Waffen ausbaubar)
+                {tr(
+                  'Arm Actuators (removable for large arm weapons)',
+                  'Arm-Aktuatoren (für große Arm-Waffen ausbaubar)'
+                )}
               </div>
               {(['LA', 'RA'] as const).map((arm) => {
                 const armCrits = validatedMech.criticals[arm];
@@ -1166,7 +1240,9 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                     className="flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
                     <span className="text-slate-300 font-medium">
-                      {arm === 'LA' ? 'Linker Arm:' : 'Rechter Arm:'}
+                      {arm === 'LA'
+                        ? tr('Left Arm:', 'Linker Arm:')
+                        : tr('Right Arm:', 'Rechter Arm:')}
                     </span>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -1178,7 +1254,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                             : 'bg-cockpit-bg border-cockpit-border text-slate-400'
                         }`}
                       >
-                        Unterarm
+                        {tr('Lower Arm', 'Unterarm')}
                       </button>
                       <button
                         type="button"
@@ -1189,7 +1265,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                             : 'bg-cockpit-bg border-cockpit-border text-slate-400'
                         }`}
                       >
-                        Hand
+                        {tr('Hand', 'Hand')}
                       </button>
                     </div>
                   </div>
@@ -1200,15 +1276,18 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             {/* Detailed Weight Breakdown */}
             <div className="p-3 rounded-lg bg-cockpit-bg border border-cockpit-border space-y-1.5 text-xs">
               <div className="font-bold text-amber-400 uppercase tracking-wider mb-1">
-                Gewichts-Aufschlüsselung
+                {tr('Tonnage Breakdown', 'Gewichts-Aufschlüsselung')}
               </div>
               <div className="flex justify-between text-slate-300">
-                <span>Interne Struktur ({validatedMech.structureType})</span>
+                <span>
+                  {tr('Internal Structure', 'Interne Struktur')} ({validatedMech.structureType})
+                </span>
                 <span>{tonnageBreakdown.structure.toFixed(1)} t</span>
               </div>
               <div className="flex justify-between text-slate-300">
                 <span>
-                  Reaktor ({validatedMech.engineRating} {validatedMech.engineType})
+                  {tr('Engine', 'Reaktor')} ({validatedMech.engineRating}{' '}
+                  {validatedMech.engineType})
                 </span>
                 <span>{tonnageBreakdown.engine.toFixed(1)} t</span>
               </div>
@@ -1219,37 +1298,56 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                 </span>
               </div>
               <div className="flex justify-between text-slate-300">
-                <span>Externe Wärmetauscher ({validatedMech.heatSinksCount})</span>
+                <span>
+                  {tr('Heat Sinks', 'Externe Wärmetauscher')} ({validatedMech.heatSinksCount})
+                </span>
                 <span>{tonnageBreakdown.heatSinks.toFixed(1)} t</span>
               </div>
               <div className="flex justify-between text-slate-300">
-                <span>Sprungdüsen ({validatedMech.jumpMP})</span>
+                <span>
+                  {tr('Jump Jets', 'Sprungdüsen')} ({validatedMech.jumpMP})
+                </span>
                 <span>{tonnageBreakdown.jumpJets.toFixed(1)} t</span>
               </div>
               <div className="flex justify-between text-slate-300">
-                <span>Panzerung ({totalArmorPoints} Punkte)</span>
+                <span>
+                  {tr(
+                    `Armor (${totalArmorPoints} pts)`,
+                    `Panzerung (${totalArmorPoints} Punkte)`
+                  )}
+                </span>
                 <span>{tonnageBreakdown.armor.toFixed(1)} t</span>
               </div>
               <div className="flex justify-between text-slate-300">
-                <span>Waffen & Ausrüstung</span>
+                <span>{tr('Weapons & Equipment', 'Waffen & Ausrüstung')}</span>
                 <span>
                   {(tonnageBreakdown.weapons + tonnageBreakdown.case).toFixed(1)} t
                 </span>
               </div>
               <div className="flex justify-between text-slate-300">
-                <span>Munition ({validatedMech.ammoBins.length} Slots)</span>
+                <span>
+                  {tr(
+                    `Ammunition (${validatedMech.ammoBins.length} Bins)`,
+                    `Munition (${validatedMech.ammoBins.length} Slots)`
+                  )}
+                </span>
                 <span>{tonnageBreakdown.ammo.toFixed(1)} t</span>
               </div>
               {(endoFerroSlots.endoSlots > 0 || endoFerroSlots.ferroSlots > 0) && (
                 <div className="flex justify-between text-cyan-300 pt-1 border-t border-cockpit-border">
-                  <span>Belegte Struktur-/Panzer-Slots</span>
                   <span>
-                    {endoFerroSlots.endoSlots + endoFerroSlots.ferroSlots} Krit-Slots
+                    {tr('Structure / Armor Slots Used', 'Belegte Struktur-/Panzer-Slots')}
+                  </span>
+                  <span>
+                    {endoFerroSlots.endoSlots + endoFerroSlots.ferroSlots}{' '}
+                    {tr('Critical Slots', 'Krit-Slots')}
                   </span>
                 </div>
               )}
               <div className="flex justify-between font-bold text-sm pt-1.5 border-t border-cockpit-border">
-                <span className="text-slate-100">Gesamtgewicht</span>
+                <span className="text-slate-100">
+                  {tr('Total Tonnage', 'Gesamtgewicht')}
+                </span>
                 <span
                   className={
                     validation.remainingTonnage < 0 ? 'text-red-400' : 'text-amber-400'
@@ -1263,18 +1361,21 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: PANZERUNG */}
+      {/* TAB 2: ARMOR */}
       {activeTab === 'armor' && (
         <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm sm:text-base font-bold text-amber-400 uppercase tracking-wider">
-                Panzerungs-Verteilung ({totalArmorPoints} / {totalMaxArmorPoints} Punkte •{' '}
+                {tr('Armor Allocation', 'Panzerungs-Verteilung')} ({totalArmorPoints} /{' '}
+                {totalMaxArmorPoints} {tr('pts', 'Punkte')} •{' '}
                 {tonnageBreakdown.armor.toFixed(1)} t)
               </h3>
               <p className="text-xs text-slate-400">
-                Kopf max. 9 Punkte; alle anderen Zonen max. 2× Interne Struktur (Front +
-                Heck kombiniert für Torso).
+                {tr(
+                  'Head max 9 pts; all other locations max 2× Internal Structure (Front + Rear combined for Torsos).',
+                  'Kopf max. 9 Punkte; alle anderen Zonen max. 2× Interne Struktur (Front + Heck kombiniert für Torso).'
+                )}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1284,7 +1385,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                 className="min-h-[44px] px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-colors"
               >
                 <Shield className="w-4 h-4" />
-                <span>Max Panzerung</span>
+                <span>{tr('Max Armor', 'Max Panzerung')}</span>
               </button>
               <button
                 type="button"
@@ -1292,18 +1393,19 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                 className="min-h-[44px] px-4 py-2 rounded-lg bg-cockpit-card hover:bg-red-950/60 border border-red-500/40 text-red-300 font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
-                <span>Panzerung entfernen</span>
+                <span>{tr('Strip Armor', 'Panzerung entfernen')}</span>
               </button>
             </div>
           </div>
 
           {/* Single-zone locations: HD, LA, RA, LL, RL + Paired Torso Locations */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {/* Head */}
+            {/* Head & Limbs */}
             {(['HD', 'LA', 'RA', 'LL', 'RL'] as const).map((zone) => {
               const val = validatedMech.armor[zone];
               const max = maxArmorByLoc[zone];
               const isVal = validatedMech.structure[zone];
+              const zoneLabel = getArmorZoneLabel(zone, lang);
               return (
                 <div
                   key={zone}
@@ -1312,10 +1414,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                   <div className="flex items-center justify-between">
                     <div>
                       <span className="text-sm font-bold text-slate-100">
-                        {ARMOR_ZONE_LABELS_DE[zone]}
+                        {zoneLabel}
                       </span>
                       <span className="ml-2 text-xs text-slate-400">
-                        (Struktur: {isVal})
+                        ({tr('Structure', 'Struktur')}: {isVal})
                       </span>
                     </div>
                     <span className="text-sm font-bold text-cyan-300">
@@ -1328,7 +1430,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                       onClick={() => handleArmorZoneChange(zone, val - 1)}
                       disabled={val <= 0}
                       className="min-h-[44px] min-w-[44px] rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center"
-                      aria-label={`${ARMOR_ZONE_LABELS_DE[zone]} verringern`}
+                      aria-label={tr(`Decrease ${zoneLabel}`, `${zoneLabel} verringern`)}
                     >
                       <Minus className="w-4 h-4" />
                     </button>
@@ -1347,7 +1449,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                       onClick={() => handleArmorZoneChange(zone, val + 1)}
                       disabled={val >= max}
                       className="min-h-[44px] min-w-[44px] rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center"
-                      aria-label={`${ARMOR_ZONE_LABELS_DE[zone]} erhöhen`}
+                      aria-label={tr(`Increase ${zoneLabel}`, `${zoneLabel} erhöhen`)}
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -1359,11 +1461,29 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             {/* Torso Front + Rear pairs */}
             {(
               [
-                { loc: 'CT', front: 'CT', rear: 'CTR', title: 'Mittlerer Torso (CT / CTR)' },
-                { loc: 'LT', front: 'LT', rear: 'LTR', title: 'Linker Torso (LT / LTR)' },
-                { loc: 'RT', front: 'RT', rear: 'RTR', title: 'Rechter Torso (RT / RTR)' }
+                {
+                  loc: 'CT',
+                  front: 'CT',
+                  rear: 'CTR',
+                  titleEn: 'Center Torso (CT / CTR)',
+                  titleDe: 'Mittlerer Torso (CT / CTR)'
+                },
+                {
+                  loc: 'LT',
+                  front: 'LT',
+                  rear: 'LTR',
+                  titleEn: 'Left Torso (LT / LTR)',
+                  titleDe: 'Linker Torso (LT / LTR)'
+                },
+                {
+                  loc: 'RT',
+                  front: 'RT',
+                  rear: 'RTR',
+                  titleEn: 'Right Torso (RT / RTR)',
+                  titleDe: 'Rechter Torso (RT / RTR)'
+                }
               ] as const
-            ).map(({ loc, front, rear, title }) => {
+            ).map(({ loc, front, rear, titleEn, titleDe }) => {
               const frontVal = validatedMech.armor[front];
               const rearVal = validatedMech.armor[rear];
               const combinedMax = maxArmorByLoc[loc];
@@ -1378,13 +1498,16 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cockpit-border pb-2">
                     <div>
-                      <span className="text-sm font-bold text-amber-300">{title}</span>
+                      <span className="text-sm font-bold text-amber-300">
+                        {tr(titleEn, titleDe)}
+                      </span>
                       <span className="ml-2 text-xs text-slate-400">
-                        (Interne Struktur: {isVal})
+                        ({tr('Internal Structure', 'Interne Struktur')}: {isVal})
                       </span>
                     </div>
                     <span className="text-xs sm:text-sm font-bold text-cyan-300">
-                      Gesamt: {frontVal + rearVal} / {combinedMax} Pkt
+                      {tr('Total', 'Gesamt')}: {frontVal + rearVal} / {combinedMax}{' '}
+                      {tr('pts', 'Pkt')}
                     </span>
                   </div>
 
@@ -1393,10 +1516,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                     <div className="space-y-1.5">
                       <div className="flex justify-between text-xs">
                         <span className="text-slate-200 font-semibold">
-                          Front ({front})
+                          {tr('Front', 'Front')} ({front})
                         </span>
                         <span className="text-cyan-300 font-bold">
-                          {frontVal} (max {frontMaxAllowed})
+                          {frontVal} ({tr('max', 'max')} {frontMaxAllowed})
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1404,6 +1527,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           type="button"
                           onClick={() => handleArmorZoneChange(front, frontVal - 1)}
                           disabled={frontVal <= 0}
+                          aria-label={tr(
+                            `Decrease ${getArmorZoneLabel(front, lang)}`,
+                            `${getArmorZoneLabel(front, lang)} verringern`
+                          )}
                           className="min-h-[44px] min-w-[44px] rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center"
                         >
                           <Minus className="w-4 h-4" />
@@ -1422,6 +1549,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           type="button"
                           onClick={() => handleArmorZoneChange(front, frontVal + 1)}
                           disabled={frontVal >= frontMaxAllowed}
+                          aria-label={tr(
+                            `Increase ${getArmorZoneLabel(front, lang)}`,
+                            `${getArmorZoneLabel(front, lang)} erhöhen`
+                          )}
                           className="min-h-[44px] min-w-[44px] rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center"
                         >
                           <Plus className="w-4 h-4" />
@@ -1433,10 +1564,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                     <div className="space-y-1.5">
                       <div className="flex justify-between text-xs">
                         <span className="text-slate-200 font-semibold">
-                          Heck ({rear})
+                          {tr('Rear', 'Heck')} ({rear})
                         </span>
                         <span className="text-amber-300 font-bold">
-                          {rearVal} (max {rearMaxAllowed})
+                          {rearVal} ({tr('max', 'max')} {rearMaxAllowed})
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1444,6 +1575,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           type="button"
                           onClick={() => handleArmorZoneChange(rear, rearVal - 1)}
                           disabled={rearVal <= 0}
+                          aria-label={tr(
+                            `Decrease ${getArmorZoneLabel(rear, lang)}`,
+                            `${getArmorZoneLabel(rear, lang)} verringern`
+                          )}
                           className="min-h-[44px] min-w-[44px] rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center"
                         >
                           <Minus className="w-4 h-4" />
@@ -1462,6 +1597,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           type="button"
                           onClick={() => handleArmorZoneChange(rear, rearVal + 1)}
                           disabled={rearVal >= rearMaxAllowed}
+                          aria-label={tr(
+                            `Increase ${getArmorZoneLabel(rear, lang)}`,
+                            `${getArmorZoneLabel(rear, lang)} erhöhen`
+                          )}
                           className="min-h-[44px] min-w-[44px] rounded-lg bg-cockpit-bg hover:bg-slate-800 disabled:opacity-40 border border-cockpit-border flex items-center justify-center"
                         >
                           <Plus className="w-4 h-4" />
@@ -1476,17 +1615,18 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
         </div>
       )}
 
-      {/* TAB 3: WAFFEN & MUNITION */}
+      {/* TAB 3: WEAPONS & AMMO */}
       {activeTab === 'weapons' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Left Column (7 cols): Target Location Selector, CASE & Weapon Catalog Picker */}
           <div className="lg:col-span-7 bg-cockpit-panel border border-cockpit-border rounded-xl p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold uppercase tracking-wider text-amber-400">
-                Waffen- & Ausrüstungs-Katalog ({validatedMech.techBase})
+                {tr('Weapons & Equipment Catalog', 'Waffen- & Ausrüstungs-Katalog')} (
+                {validatedMech.techBase})
               </h3>
               <span className="text-xs text-slate-400">
-                Freie Tonnage:{' '}
+                {tr('Remaining Tonnage:', 'Freie Tonnage:')}{' '}
                 <strong
                   className={
                     validation.remainingTonnage < 0 ? 'text-red-400' : 'text-emerald-400'
@@ -1501,7 +1641,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             <div className="p-3 rounded-xl bg-cockpit-card border border-cockpit-border space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-200">
-                  Ziel-Trefferzone für Einbau wählen:
+                  {tr('Select Target Hit Location:', 'Ziel-Trefferzone für Einbau wählen:')}
                 </span>
                 {isTorsoTarget && (
                   <button
@@ -1513,7 +1653,8 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                         : 'bg-cockpit-bg text-slate-300 border-cockpit-border hover:bg-slate-800'
                     }`}
                   >
-                    Rückseite (Heck): {rearMount ? 'AKTIV' : 'AUS'}
+                    {tr('Rear-Facing:', 'Rückseite (Heck):')}{' '}
+                    {rearMount ? tr('ON', 'AKTIV') : tr('OFF', 'AUS')}
                   </button>
                 )}
               </div>
@@ -1539,7 +1680,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           freeSlots === 0 ? 'text-red-400' : 'text-slate-400'
                         }`}
                       >
-                        {freeSlots} frei
+                        {freeSlots} {tr('free', 'frei')}
                       </span>
                     </button>
                   );
@@ -1549,10 +1690,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               {/* CASE Toggles for LT / CT / RT */}
               <div className="pt-2 border-t border-cockpit-border flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-slate-300 font-medium">
-                  CASE Explosionsschutz (
+                  {tr('CASE Ammo Explosion Protection', 'CASE Explosionsschutz')} (
                   {validatedMech.techBase === 'Clan'
-                    ? 'Clan: 0t / 0 Slots integriert'
-                    : 'IS: 0.5t & 1 Slot je Torso'}
+                    ? tr('Clan: 0t / 0 Slots built-in', 'Clan: 0t / 0 Slots integriert')
+                    : tr('IS: 0.5t & 1 Slot per Torso', 'IS: 0.5t & 1 Slot je Torso')}
                   ):
                 </span>
                 <div className="flex items-center gap-2">
@@ -1585,7 +1726,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                   type="text"
                   value={weaponSearch}
                   onChange={(e) => setWeaponSearch(e.target.value)}
-                  placeholder="Waffe suchen (z.B. PPC, Medium Laser, LRM 20, AC/20, Gauss)..."
+                  placeholder={tr(
+                    'Search weapons (e.g. PPC, Medium Laser, LRM 20, AC/20, Gauss)...',
+                    'Waffe suchen (z.B. PPC, Medium Laser, LRM 20, AC/20, Gauss)...'
+                  )}
                   className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-100 focus:outline-none focus:border-cyan-400"
                 />
               </div>
@@ -1593,12 +1737,12 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
-                    { id: 'ALL', label: 'Alle' },
-                    { id: 'Energy', label: 'Energie' },
-                    { id: 'Ballistic', label: 'Ballistik' },
-                    { id: 'Missile', label: 'Raketen' },
-                    { id: 'Equipment', label: 'Ausrüstung' },
-                    { id: 'Physical', label: 'Nahkampf' }
+                    { id: 'ALL', label: tr('All', 'Alle') },
+                    { id: 'Energy', label: tr('Energy', 'Energie') },
+                    { id: 'Ballistic', label: tr('Ballistic', 'Ballistik') },
+                    { id: 'Missile', label: tr('Missile', 'Raketen') },
+                    { id: 'Equipment', label: tr('Equipment', 'Ausrüstung') },
+                    { id: 'Physical', label: tr('Physical', 'Nahkampf') }
                   ] as Array<{ id: WeaponCategoryFilter; label: string }>
                 ).map((cat) => (
                   <button
@@ -1621,7 +1765,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             <div className="max-h-[460px] overflow-y-auto space-y-2 pr-1">
               {filteredWeapons.length === 0 ? (
                 <div className="p-6 text-center text-sm text-slate-400 bg-cockpit-card rounded-xl border border-cockpit-border">
-                  Keine passenden Waffen für diesen Filter gefunden.
+                  {tr(
+                    'No matching weapons found for this filter.',
+                    'Keine passenden Waffen für diesen Filter gefunden.'
+                  )}
                 </div>
               ) : (
                 filteredWeapons.map((wDef: WeaponDef) => {
@@ -1645,11 +1792,20 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                         </div>
                         <div className="text-xs text-slate-400 mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
                           <span>{wDef.tonnage}t</span>
-                          <span>{wDef.slots} Slots</span>
-                          <span>Schaden: {wDef.damageText ?? wDef.damage}</span>
-                          <span>Hitze: {wDef.heat}</span>
                           <span>
-                            RW:{' '}
+                            {wDef.slots}{' '}
+                            {wDef.slots === 1
+                              ? tr('Slot', 'Slot')
+                              : tr('Slots', 'Slots')}
+                          </span>
+                          <span>
+                            {tr('Dmg:', 'Schaden:')} {wDef.damageText ?? wDef.damage}
+                          </span>
+                          <span>
+                            {tr('Heat:', 'Hitze:')} {wDef.heat}
+                          </span>
+                          <span>
+                            {tr('Rng:', 'RW:')}{' '}
                             {wDef.minRange > 0 ? `(Min ${wDef.minRange}) ` : ''}
                             {wDef.shortRange}/{wDef.mediumRange}/{wDef.longRange}
                           </span>
@@ -1660,9 +1816,14 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleAddWeapon(wDef)}
-                          title={`In ${targetLocation}${
-                            isTorsoTarget && rearMount ? ' (Heck)' : ''
-                          } einbauen`}
+                          title={tr(
+                            `Mount in ${targetLocation}${
+                              isTorsoTarget && rearMount ? ' (Rear)' : ''
+                            }`,
+                            `In ${targetLocation}${
+                              isTorsoTarget && rearMount ? ' (Heck)' : ''
+                            } einbauen`
+                          )}
                           className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 border transition-colors ${
                             fitsSlots
                               ? 'bg-cyan-500/20 hover:bg-cyan-500/30 border-cyan-400 text-cyan-200'
@@ -1680,11 +1841,19 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleAddAmmo(wDef)}
-                            title={`1t Munition (${wDef.ammoPerTon} Schuss) in ${targetLocation} einbauen`}
+                            title={tr(
+                              `Mount 1t Ammo (${wDef.ammoPerTon} shots) in ${targetLocation}`,
+                              `1t Munition (${wDef.ammoPerTon} Schuss) in ${targetLocation} einbauen`
+                            )}
                             className="min-h-[44px] px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 text-xs font-bold flex items-center gap-1 transition-colors"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <span>1t Muni ({wDef.ammoPerTon})</span>
+                            <span>
+                              {tr(
+                                `1t Ammo (${wDef.ammoPerTon})`,
+                                `1t Muni (${wDef.ammoPerTon})`
+                              )}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -1701,7 +1870,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-amber-400">
-                  Eingebaute Bewaffnung & Munition
+                  {tr('Mounted Weapons & Ammo', 'Eingebaute Bewaffnung & Munition')}
                 </h3>
                 <span className="text-xs text-slate-400">
                   {(tonnageBreakdown.weapons + tonnageBreakdown.ammo).toFixed(1)} t
@@ -1711,8 +1880,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               {validatedMech.weapons.length === 0 &&
               validatedMech.ammoBins.length === 0 ? (
                 <div className="p-5 text-center text-xs text-slate-400 bg-cockpit-card rounded-xl border border-cockpit-border">
-                  Noch keine Waffen oder Munition eingebaut. Wähle links eine Zone und
-                  füge Ausrüstung hinzu.
+                  {tr(
+                    'No weapons or ammunition mounted yet. Select a location on the left and add equipment.',
+                    'Noch keine Waffen oder Munition eingebaut. Wähle links eine Zone und füge Ausrüstung hinzu.'
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
@@ -1727,7 +1898,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold px-2 py-0.5 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300">
                               {w.location}
-                              {w.rear ? ' (Heck)' : ''}
+                              {w.rear ? tr(' (Rear)', ' (Heck)') : ''}
                             </span>
                             <span className="text-sm font-semibold text-slate-100 truncate">
                               {w.name}
@@ -1735,14 +1906,15 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           </div>
                           <div className="text-[11px] text-slate-400 mt-0.5">
                             {def ? `${def.tonnage}t • ${def.slots} Slots • ` : ''}
-                            Schaden {w.damageText ?? w.damage} • Hitze {w.heat}
+                            {tr('Dmg', 'Schaden')} {w.damageText ?? w.damage} •{' '}
+                            {tr('Heat', 'Hitze')} {w.heat}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleRemoveWeapon(w.id)}
                           className="min-h-[44px] min-w-[44px] rounded-lg bg-cockpit-bg hover:bg-red-950/60 border border-red-500/40 text-red-300 flex items-center justify-center shrink-0 transition-colors"
-                          aria-label={`${w.name} entfernen`}
+                          aria-label={tr(`Remove ${w.name}`, `${w.name} entfernen`)}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1765,14 +1937,14 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5">
-                          1.0t • 1 Slot • {bin.shotsMax} Schuss
+                          1.0t • 1 Slot • {bin.shotsMax} {tr('Shots', 'Schuss')}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleRemoveAmmo(bin.id)}
                         className="min-h-[44px] min-w-[44px] rounded-lg bg-cockpit-bg hover:bg-red-950/60 border border-red-500/40 text-red-300 flex items-center justify-center shrink-0 transition-colors"
-                        aria-label={`${bin.ammoType} entfernen`}
+                        aria-label={tr(`Remove ${bin.ammoType}`, `${bin.ammoType} entfernen`)}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1785,7 +1957,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
             {/* Critical Slot Table Summary */}
             <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-4 space-y-3">
               <h3 className="text-sm font-bold uppercase tracking-wider text-cyan-300">
-                Kritische Slots nach Trefferzone
+                {tr('Critical Slots by Location', 'Kritische Slots nach Trefferzone')}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
                 {ALL_HIT_LOCATIONS.map((loc) => {
@@ -1798,13 +1970,15 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                       className="p-2.5 rounded-lg bg-cockpit-card border border-cockpit-border text-xs"
                     >
                       <div className="flex items-center justify-between font-bold pb-1.5 mb-1.5 border-b border-cockpit-border">
-                        <span className="text-slate-200">{LOCATION_LABELS_DE[loc]}</span>
+                        <span className="text-slate-200">
+                          {getLocationLabel(loc, lang)}
+                        </span>
                         <span
                           className={
                             freeCount === 0 ? 'text-amber-400' : 'text-emerald-400'
                           }
                         >
-                          {freeCount}/{capacity} frei
+                          {freeCount}/{capacity} {tr('free', 'frei')}
                         </span>
                       </div>
                       <div className="space-y-0.5 text-[11px]">
@@ -1823,7 +1997,10 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                                 : 'text-slate-300'
                             }`}
                           >
-                            {slot.slotIndex + 1}. {slot.name}
+                            {slot.slotIndex + 1}.{' '}
+                            {slot.name === '-Empty-'
+                              ? tr('-Empty-', '-Leer-')
+                              : slot.name}
                           </div>
                         ))}
                       </div>
@@ -1836,18 +2013,19 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
         </div>
       )}
 
-      {/* TAB 4: MEINE CUSTOM MECHS */}
+      {/* TAB 4: MY CUSTOM MECHS */}
       {activeTab === 'saved' && (
         <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm sm:text-base font-bold text-amber-400 uppercase tracking-wider">
-                Gespeicherte Custom Mechs ({customMechs.length})
+                {tr('My Custom Mechs', 'Gespeicherte Custom Mechs')} ({customMechs.length})
               </h3>
               <p className="text-xs text-slate-400">
-                Lade oder klone eigene Konstruktionen, sende sie direkt ins Gefecht,
-                verknüpfe das Chassis mit deinem Hangar oder exportiere eine `.mtf`-Datei
-                für MegaMekLab & MekBay.
+                {tr(
+                  'Load or clone your custom builds, deploy them straight into combat, link the chassis to your Hangar, or export a `.mtf` file for MegaMekLab & MekBay.',
+                  'Lade oder klone eigene Konstruktionen, sende sie direkt ins Gefecht, verknüpfe das Chassis mit deinem Hangar oder exportiere eine `.mtf`-Datei für MegaMekLab & MekBay.'
+                )}
               </p>
             </div>
             <button
@@ -1856,18 +2034,20 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
               className="min-h-[44px] px-4 py-2 rounded-lg bg-cockpit-card hover:bg-slate-800 border border-cockpit-border text-cyan-300 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-colors"
             >
               <Copy className="w-4 h-4" />
-              <span>Aktuellen Entwurf klonen</span>
+              <span>{tr('Clone Current Draft', 'Aktuellen Entwurf klonen')}</span>
             </button>
           </div>
 
           {customMechs.length === 0 ? (
             <div className="p-8 text-center rounded-xl bg-cockpit-card border border-cockpit-border space-y-2">
               <p className="text-sm font-semibold text-slate-200">
-                Noch keine Custom Mechs gespeichert.
+                {tr('No custom mechs saved yet.', 'Noch keine Custom Mechs gespeichert.')}
               </p>
               <p className="text-xs text-slate-400">
-                Konfiguriere deinen BattleMech im Mech-Lab und klicke oben rechts auf
-                &ldquo;Speichern&rdquo;.
+                {tr(
+                  'Configure your BattleMech in the Custom MechLab and click "Save" in the top right.',
+                  'Konfiguriere deinen BattleMech im Mech-Lab und klicke oben rechts auf „Speichern“.'
+                )}
               </p>
             </div>
           ) : (
@@ -1892,27 +2072,28 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           </h4>
                           {isCurrent && (
                             <span className="text-[10px] uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40 font-bold">
-                              Aktiv im Editor
+                              {tr('Active in Editor', 'Aktiv im Editor')}
                             </span>
                           )}
                         </div>
                         <p className="text-xs text-slate-400 mt-0.5">
-                          {mech.tonnage}t ({WEIGHT_CLASS_DE[mech.weightClass]}) •{' '}
-                          {mech.techBase} • MP {mech.walkMP}/{mech.runMP}/{mech.jumpMP} •
-                          Panzerung {armorPts}
+                          {mech.tonnage}t ({getWeightClassLabel(mech.weightClass)}) •{' '}
+                          {mech.techBase} • MP {mech.walkMP}/{mech.runMP}/{mech.jumpMP} •{' '}
+                          {tr('Armor', 'Panzerung')} {armorPts}
                         </p>
                       </div>
                       <div className="text-right shrink-0">
                         <div className="text-xs text-slate-400">BV2</div>
                         <div className="text-base font-extrabold text-amber-400">
-                          {mech.bv2.toLocaleString('de-DE')}
+                          {mech.bv2.toLocaleString(lang === 'de' ? 'de-DE' : 'en-US')}
                         </div>
                       </div>
                     </div>
 
                     {mech.weapons.length > 0 && (
                       <div className="text-xs text-slate-300 truncate">
-                        Bewaffnung: {mech.weapons.map((w) => w.name).join(', ')}
+                        {tr('Weapons:', 'Bewaffnung:')}{' '}
+                        {mech.weapons.map((w) => w.name).join(', ')}
                       </div>
                     )}
 
@@ -1920,14 +2101,16 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setDraft(buildAndValidateMech(mech).mech);
+                          setDraft(buildAndValidateMech(mech, lang).mech);
                           setActiveTab('chassis');
-                          setStatusMessage(`"${mech.fullName}" geladen.`);
+                          setStatusMessage(
+                            tr(`"${mech.fullName}" loaded.`, `"${mech.fullName}" geladen.`)
+                          );
                         }}
                         className="min-h-[44px] px-3 py-2 rounded-lg bg-cockpit-bg hover:bg-slate-800 border border-cockpit-border text-slate-100 text-xs font-semibold flex items-center gap-1.5"
                       >
                         <FolderOpen className="w-4 h-4 text-cyan-400" />
-                        <span>Laden</span>
+                        <span>{tr('Load', 'Laden')}</span>
                       </button>
 
                       <button
@@ -1936,12 +2119,17 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                           const cloned = cloneMechToDraft(mech);
                           setDraft(cloned);
                           setActiveTab('chassis');
-                          setStatusMessage(`Klon "${cloned.fullName}" geladen.`);
+                          setStatusMessage(
+                            tr(
+                              `Clone "${cloned.fullName}" loaded.`,
+                              `Klon "${cloned.fullName}" geladen.`
+                            )
+                          );
                         }}
                         className="min-h-[44px] px-3 py-2 rounded-lg bg-cockpit-bg hover:bg-slate-800 border border-cockpit-border text-slate-100 text-xs font-semibold flex items-center gap-1.5"
                       >
                         <Copy className="w-4 h-4 text-cyan-400" />
-                        <span>Klonen</span>
+                        <span>{tr('Clone', 'Klonen')}</span>
                       </button>
 
                       <button
@@ -1950,7 +2138,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                         className="min-h-[44px] px-3 py-2 rounded-lg bg-cockpit-bg hover:bg-slate-800 border border-cyan-500/40 text-cyan-300 text-xs font-semibold flex items-center gap-1.5"
                       >
                         <Download className="w-4 h-4" />
-                        <span>.MTF Export</span>
+                        <span>{tr('Export .mtf', '.MTF Export')}</span>
                       </button>
 
                       <button
@@ -1958,13 +2146,16 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                         onClick={() => {
                           onAddChassisToHangar(mech.chassis, mech.model);
                           setStatusMessage(
-                            `"${mech.fullName}" zum Miniatur-Hangar hinzugefügt.`
+                            tr(
+                              `"${mech.fullName}" added to Miniatures Hangar.`,
+                              `"${mech.fullName}" zum Miniatur-Hangar hinzugefügt.`
+                            )
                           );
                         }}
                         className="min-h-[44px] px-3 py-2 rounded-lg bg-cockpit-bg hover:bg-slate-800 border border-cockpit-border text-amber-300 text-xs font-semibold flex items-center gap-1.5"
                       >
                         <PackagePlus className="w-4 h-4" />
-                        <span>In Hangar</span>
+                        <span>{tr('Add to Hangar', 'In Hangar')}</span>
                       </button>
 
                       <button
@@ -1973,7 +2164,7 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                         className="min-h-[44px] px-3 py-2 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-200 text-xs font-semibold flex items-center gap-1.5"
                       >
                         <Swords className="w-4 h-4" />
-                        <span>Team A</span>
+                        <span>{tr('Team A', 'Team A')}</span>
                       </button>
 
                       <button
@@ -1982,17 +2173,17 @@ export const MechLabView: React.FC<MechLabViewProps> = ({
                         className="min-h-[44px] px-3 py-2 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 border border-amber-500/40 text-amber-200 text-xs font-semibold flex items-center gap-1.5"
                       >
                         <Swords className="w-4 h-4" />
-                        <span>Team B</span>
+                        <span>{tr('Team B', 'Team B')}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => onDeleteCustomMech(mech.id)}
                         className="min-h-[44px] px-3 py-2 rounded-lg bg-cockpit-bg hover:bg-red-950/60 border border-red-500/40 text-red-300 text-xs font-semibold flex items-center gap-1.5 ml-auto"
-                        aria-label={`${mech.fullName} löschen`}
+                        aria-label={tr(`Delete ${mech.fullName}`, `${mech.fullName} löschen`)}
                       >
                         <Trash2 className="w-4 h-4" />
-                        <span>Löschen</span>
+                        <span>{tr('Delete', 'Löschen')}</span>
                       </button>
                     </div>
                   </div>

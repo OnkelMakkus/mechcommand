@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n/I18nContext';
 import React, { useState } from 'react';
 import { AlertTriangle, ArrowRight, Plus, Shield, Undo2, Wrench, X } from 'lucide-react';
 import type { ArmorZone, HitLocation } from '../../types/mech';
@@ -5,7 +6,7 @@ import type { CombatMechState } from '../../types/combat';
 import {
   armorZoneToLocation,
   getArmorHealthColor,
-  getGermanZoneName,
+  getZoneLabel,
   isQuadConfig,
   isRearZone
 } from './combatLabels';
@@ -53,6 +54,7 @@ export const DamagePad: React.FC<DamagePadProps> = ({
   onJumpToCrit,
   onDismissCritAlert
 }) => {
+  const { tr, lang } = useI18n();
   const [customDmg, setCustomDmg] = useState<string>('');
   const [repairTarget, setRepairTarget] = useState<'armor' | 'structure'>('armor');
 
@@ -98,8 +100,8 @@ export const DamagePad: React.FC<DamagePadProps> = ({
                     {alert.reason}
                   </div>
                   <div className="text-xs text-amber-200/90">
-                    Zone: <span className="font-mono font-bold">{alert.location}</span> •{' '}
-                    {alert.rolls}× 2W6 Crit-Wurf
+                    {tr('Zone', 'Zone')}: <span className="font-mono font-bold">{alert.location}</span> •{' '}
+                    {alert.rolls}× {tr('2d6 critical roll', '2W6 Crit-Wurf')}
                   </div>
                 </div>
               </div>
@@ -109,13 +111,13 @@ export const DamagePad: React.FC<DamagePadProps> = ({
                   onClick={() => onJumpToCrit(alert.location)}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-cockpit-amber px-3 text-xs font-extrabold text-slate-950 shadow transition active:scale-95 hover:bg-amber-400"
                 >
-                  <span>Zu Crits</span>
+                  <span>{tr('To Crits', 'Zu Crits')}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onDismissCritAlert(alert.id)}
-                  aria-label="Warnung schließen"
+                  aria-label={tr('Dismiss warning', 'Warnung schließen')}
                   className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-red-400/40 bg-red-950/60 text-red-200 transition hover:bg-red-900"
                 >
                   <X className="h-4 w-4" />
@@ -147,19 +149,19 @@ export const DamagePad: React.FC<DamagePadProps> = ({
               {selectedZone}
             </span>
             <h3 className="text-base font-bold text-white">
-              {getGermanZoneName(selectedZone, isQuad)}
+              {getZoneLabel(selectedZone, lang, isQuad)}
             </h3>
           </div>
 
           <div className="flex items-center gap-1.5">
             {(pendingArmor > 0 || pendingIS > 0) && (
               <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-300">
-                -{pendingArmor + pendingIS} diese Runde
+                -{pendingArmor + pendingIS} {tr('this turn', 'diese Runde')}
               </span>
             )}
             {isDestroyed && (
               <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-extrabold uppercase text-white">
-                Zerstört
+                {tr('Destroyed', 'Zerstört')}
               </span>
             )}
           </div>
@@ -172,7 +174,7 @@ export const DamagePad: React.FC<DamagePadProps> = ({
             <div className="mb-1 flex items-center justify-between text-xs">
               <span className="flex items-center gap-1 font-semibold text-slate-300">
                 <Shield className="h-3.5 w-3.5 text-cockpit-cyan" />
-                Panzerung {rear ? '(Heck)' : ''}
+                {tr('Armor', 'Panzerung')} {rear ? tr('(Rear)', '(Heck)') : ''}
               </span>
               <span className={`font-mono text-sm font-black ${armorColors.textClass}`}>
                 {armorCur} / {armorMax}
@@ -238,7 +240,7 @@ export const DamagePad: React.FC<DamagePadProps> = ({
             max={200}
             value={customDmg}
             onChange={(e) => setCustomDmg(e.target.value)}
-            placeholder="Eigener Schaden..."
+            placeholder={tr('Custom damage...', 'Eigener Schaden...')}
             className="min-h-[48px] flex-1 rounded-xl border border-cockpit-border bg-cockpit-bg px-3.5 font-mono text-base font-bold text-white placeholder-slate-500 focus:border-cockpit-amber focus:outline-none"
           />
           <button
@@ -246,7 +248,7 @@ export const DamagePad: React.FC<DamagePadProps> = ({
             disabled={!customDmg || parseInt(customDmg, 10) <= 0}
             className="min-h-[48px] rounded-xl bg-red-600 px-4 text-sm font-extrabold text-white shadow transition active:scale-95 hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Schaden
+            {tr('Damage', 'Schaden')}
           </button>
         </form>
 
@@ -263,7 +265,7 @@ export const DamagePad: React.FC<DamagePadProps> = ({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Panzerung
+                {tr('Armor', 'Panzerung')}
               </button>
               <button
                 type="button"
@@ -274,7 +276,7 @@ export const DamagePad: React.FC<DamagePadProps> = ({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                IS
+                {tr('IS', 'IS')}
               </button>
             </div>
 
@@ -285,7 +287,7 @@ export const DamagePad: React.FC<DamagePadProps> = ({
             >
               <Wrench className="h-4 w-4" />
               <Plus className="h-3.5 w-3.5 -ml-1" />
-              <span>1 Reparieren</span>
+              <span>{tr('Repair 1', '1 Reparieren')}</span>
             </button>
           </div>
 
@@ -296,7 +298,7 @@ export const DamagePad: React.FC<DamagePadProps> = ({
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-cockpit-border bg-cockpit-card px-3.5 text-sm font-bold text-slate-200 transition active:scale-95 hover:border-cockpit-amber hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Undo2 className="h-4 w-4 text-cockpit-amber" />
-            <span>Undo</span>
+            <span>{tr('Undo', 'Rückgängig')}</span>
             {mechState.undoStack.length > 0 && (
               <span className="rounded-full bg-cockpit-bg px-1.5 py-0.5 font-mono text-xs text-cockpit-amber">
                 {mechState.undoStack.length}

@@ -13,8 +13,9 @@ import {
 import { ALL_HIT_LOCATIONS, type CritSlotEntry, type HitLocation } from '../../types/mech';
 import type { CombatMechState } from '../../types/combat';
 import { deriveCombatStats } from '../../engine/combatEngine';
+import { useI18n } from '../../i18n/I18nContext';
 import {
-  getGermanLocationName,
+  getLocationLabel,
   getShortLocationLabel,
   isQuadConfig
 } from './combatLabels';
@@ -30,26 +31,29 @@ export interface CritTablePanelProps {
   onDismissCritAlert: (alertId: string) => void;
 }
 
-function getKindBadge(kind: CritSlotEntry['kind']): { label: string; className: string } {
+function getKindBadge(
+  kind: CritSlotEntry['kind'],
+  tr: (en: string, de: string) => string
+): { label: string; className: string } {
   switch (kind) {
     case 'system':
       return { label: 'SYS', className: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30' };
     case 'actuator':
-      return { label: 'AKT', className: 'bg-slate-600/30 text-slate-300 border-slate-500/30' };
+      return { label: tr('ACT', 'AKT'), className: 'bg-slate-600/30 text-slate-300 border-slate-500/30' };
     case 'weapon':
-      return { label: 'WAF', className: 'bg-amber-500/20 text-amber-300 border-amber-500/30' };
+      return { label: tr('WPN', 'WAF'), className: 'bg-amber-500/20 text-amber-300 border-amber-500/30' };
     case 'ammo':
-      return { label: 'MUN', className: 'bg-red-500/20 text-red-300 border-red-500/30' };
+      return { label: tr('AMM', 'MUN'), className: 'bg-red-500/20 text-red-300 border-red-500/30' };
     case 'heatsink':
       return { label: 'HS', className: 'bg-sky-500/20 text-sky-300 border-sky-500/30' };
     case 'jumpjet':
       return { label: 'JJ', className: 'bg-purple-500/20 text-purple-300 border-purple-500/30' };
     case 'equipment':
-      return { label: 'AUS', className: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' };
+      return { label: tr('EQP', 'AUS'), className: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' };
     case 'structure_armor':
       return { label: 'STR', className: 'bg-slate-800 text-slate-500 border-slate-700' };
     default:
-      return { label: 'LEER', className: 'bg-slate-900 text-slate-600 border-slate-800' };
+      return { label: tr('EMPTY', 'LEER'), className: 'bg-slate-900 text-slate-600 border-slate-800' };
   }
 }
 
@@ -62,6 +66,7 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
   onUndo,
   onDismissCritAlert
 }) => {
+  const { tr, lang } = useI18n();
   const isQuad = isQuadConfig(mechState.mech.config);
   const stats = deriveCombatStats(mechState);
   const slots = mechState.mech.criticals[selectedLocation] ?? [];
@@ -136,7 +141,7 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
           <span className="text-xs font-extrabold uppercase tracking-wider text-cockpit-cyan">
             {title}
           </span>
-          <span className="text-[11px] text-slate-400">Tippen = Crit markieren</span>
+          <span className="text-[11px] text-slate-400">{tr('Tap = mark crit', 'Tippen = Crit markieren')}</span>
         </div>
 
         <div className="space-y-1">
@@ -154,7 +159,7 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
             const groupedWithNext = Boolean(slot.groupId && nextSlot?.groupId === slot.groupId);
             const isGrouped = groupedWithPrev || groupedWithNext;
 
-            const badge = getKindBadge(slot.kind);
+            const badge = getKindBadge(slot.kind, tr);
             const ammoBin = slot.ammoBinId ? ammoBinMap.get(slot.ammoBinId) : undefined;
             const ammoRemaining = ammoBin
               ? (mechState.ammoRemaining[ammoBin.id] ?? ammoBin.shotsMax)
@@ -234,7 +239,7 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
                     >
                       {hasCaseHere ? (
                         <span
-                          title="Durch CASE geschützt"
+                          title={tr('Protected by CASE', 'Durch CASE geschützt')}
                           className="inline-flex items-center gap-0.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300"
                         >
                           <ShieldCheck className="h-3 w-3" />
@@ -242,7 +247,7 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
                         </span>
                       ) : ammoBin.explosive && ammoRemaining > 0 ? (
                         <span
-                          title="Explosive Munition (kein CASE)"
+                          title={tr('Explosive ammo (no CASE)', 'Explosive Munition (kein CASE)')}
                           className="inline-flex items-center rounded bg-red-500/20 px-1 py-0.5 text-[10px] font-bold text-red-300"
                         >
                           <Flame className="h-3 w-3" />
@@ -253,7 +258,7 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
                         type="button"
                         onClick={() => onAdjustAmmo(ammoBin.id, -1)}
                         disabled={ammoRemaining <= 0}
-                        aria-label="1 Schuss verbrauchen"
+                        aria-label={tr('Use 1 shot', '1 Schuss verbrauchen')}
                         className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-cockpit-border bg-cockpit-bg text-slate-200 transition active:scale-95 hover:border-cockpit-amber disabled:opacity-35"
                       >
                         <Minus className="h-4 w-4" />
@@ -267,7 +272,7 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
                         type="button"
                         onClick={() => onAdjustAmmo(ammoBin.id, 1)}
                         disabled={ammoRemaining >= ammoBin.shotsMax}
-                        aria-label="1 Schuss hinzufügen"
+                        aria-label={tr('Add 1 shot', '1 Schuss hinzufügen')}
                         className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-cockpit-border bg-cockpit-bg text-slate-200 transition active:scale-95 hover:border-cockpit-cyan disabled:opacity-35"
                       >
                         <Plus className="h-4 w-4" />
@@ -282,7 +287,7 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
                   )}
                   {isCommitted && (
                     <span className="rounded-md bg-red-900/90 px-2 py-0.5 text-[11px] font-extrabold text-red-200">
-                      ZERSTÖRT
+                      {tr('DESTROYED', 'ZERSTÖRT')}
                     </span>
                   )}
                 </div>
@@ -301,10 +306,10 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
     <div className="space-y-3">
       {/* Compact System Summary Bar */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {renderSystemPips('Engine', stats.engineHits, 3, true)}
+        {renderSystemPips(tr('Engine', 'Engine'), stats.engineHits, 3, true)}
         {renderSystemPips('Gyro', stats.gyroHits, 2, true)}
-        {renderSystemPips('Sensoren', stats.sensorHits, 2, false)}
-        {renderSystemPips('Lebenserh.', stats.lifeSupportHit ? 1 : 0, 1, false)}
+        {renderSystemPips(tr('Sensors', 'Sensoren'), stats.sensorHits, 2, false)}
+        {renderSystemPips(tr('Life Supp.', 'Lebenserh.'), stats.lifeSupportHit ? 1 : 0, 1, false)}
       </div>
 
       {/* Location Selector Pills */}
@@ -312,7 +317,7 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
             <Crosshair className="h-4 w-4 text-cockpit-amber" />
-            <span>Kritische Treffer & Munition</span>
+            <span>{tr('Critical Hits & Ammo', 'Kritische Treffer & Munition')}</span>
           </div>
           <button
             type="button"
@@ -321,7 +326,7 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-cockpit-border bg-cockpit-card px-3 text-xs font-bold text-slate-200 transition active:scale-95 hover:border-cockpit-amber disabled:opacity-40"
           >
             <Undo2 className="h-3.5 w-3.5 text-cockpit-amber" />
-            <span>Undo</span>
+            <span>{tr('Undo', 'Rückgängig')}</span>
           </button>
         </div>
 
@@ -373,23 +378,23 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-cockpit-border/70 pt-2.5">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-bold text-white">
-              {getGermanLocationName(selectedLocation, isQuad)} ({selectedLocation})
+              {getLocationLabel(selectedLocation, lang, isQuad)} ({selectedLocation})
             </h3>
             {hasCaseHere && (
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-950/60 px-2 py-0.5 text-[11px] font-bold text-emerald-300">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                CASE aktiv
+                {tr('CASE active', 'CASE aktiv')}
               </span>
             )}
             {isLocDestroyed && (
               <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
                 <Skull className="h-3 w-3" />
-                Zerstört
+                {tr('Destroyed', 'Zerstört')}
               </span>
             )}
           </div>
           <span className="font-mono text-xs text-slate-400">
-            IS: {mechState.structure[selectedLocation] ?? 0} /{' '}
+            {tr('IS', 'IS')}: {mechState.structure[selectedLocation] ?? 0} /{' '}
             {mechState.mech.structure[selectedLocation] ?? 0}
           </span>
         </div>
@@ -405,13 +410,13 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
                   <span>
-                    <strong>{alert.reason}</strong> ({alert.rolls}× 2W6)
+                    <strong>{alert.reason}</strong> ({alert.rolls}× {tr('2D6', '2W6')})
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => onDismissCritAlert(alert.id)}
-                  aria-label="Warnung schließen"
+                  aria-label={tr('Dismiss warning', 'Warnung schließen')}
                   className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-amber-300 hover:bg-amber-900/60"
                 >
                   <X className="h-4 w-4" />
@@ -425,12 +430,12 @@ export const CritTablePanel: React.FC<CritTablePanelProps> = ({
         <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
           {secondHalf.length > 0 ? (
             <>
-              {renderSlotBlock('Wurf 1–3 (Slots 1–6)', firstHalf, 1)}
-              {renderSlotBlock('Wurf 4–6 (Slots 7–12)', secondHalf, 1)}
+              {renderSlotBlock(tr('Roll 1–3 (Slots 1–6)', 'Wurf 1–3 (Slots 1–6)'), firstHalf, 1)}
+              {renderSlotBlock(tr('Roll 4–6 (Slots 7–12)', 'Wurf 4–6 (Slots 7–12)'), secondHalf, 1)}
             </>
           ) : (
             <div className="xl:col-span-2">
-              {renderSlotBlock('Wurf 1–6 (Slots 1–6)', firstHalf, 1)}
+              {renderSlotBlock(tr('Roll 1–6 (Slots 1–6)', 'Wurf 1–6 (Slots 1–6)'), firstHalf, 1)}
             </div>
           )}
         </div>

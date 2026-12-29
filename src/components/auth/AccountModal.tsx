@@ -15,6 +15,7 @@ import {
   X
 } from 'lucide-react';
 import type { AuthUserSummary } from '../../services/userSync';
+import { useI18n } from '../../i18n/I18nContext';
 
 export interface AccountModalProps {
   isOpen: boolean;
@@ -30,10 +31,14 @@ export interface AccountModalProps {
   onImportBackupClick: () => void;
 }
 
-function formatSyncTimestamp(ts: number | null): string {
-  if (!ts) return 'Noch nicht synchronisiert';
+function formatSyncTimestamp(
+  ts: number | null,
+  lang: 'en' | 'de',
+  tr: (en: string, de: string) => string
+): string {
+  if (!ts) return tr('Not synced yet', 'Noch nicht synchronisiert');
   try {
-    return new Date(ts).toLocaleString('de-DE', {
+    return new Date(ts).toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -42,7 +47,7 @@ function formatSyncTimestamp(ts: number | null): string {
       second: '2-digit'
     });
   } catch {
-    return 'Gerade eben';
+    return tr('Just now', 'Gerade eben');
   }
 }
 
@@ -59,6 +64,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onExportBackup,
   onImportBackupClick
 }) => {
+  const { lang, tr } = useI18n();
   const [busyAction, setBusyAction] = useState<
     'signin' | 'signout' | 'sync' | null
   >(null);
@@ -75,7 +81,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setLocalError(
         err instanceof Error
           ? err.message
-          : 'Google-Anmeldung konnte nicht durchgeführt werden.'
+          : tr('Google sign-in failed.', 'Google-Anmeldung konnte nicht durchgeführt werden.')
       );
     } finally {
       setBusyAction(null);
@@ -91,7 +97,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setLocalError(
         err instanceof Error
           ? err.message
-          : 'Synchronisation fehlgeschlagen.'
+          : tr('Sync failed.', 'Synchronisation fehlgeschlagen.')
       );
     } finally {
       setBusyAction(null);
@@ -105,7 +111,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       await onSignOut();
     } catch (err) {
       setLocalError(
-        err instanceof Error ? err.message : 'Abmeldung fehlgeschlagen.'
+        err instanceof Error ? err.message : tr('Sign-out failed.', 'Abmeldung fehlgeschlagen.')
       );
     } finally {
       setBusyAction(null);
@@ -126,10 +132,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-lg font-bold text-slate-100 truncate">
-                Account & Cloud-Sync
+                {tr('Account & Cloud Sync', 'Account & Cloud-Sync')}
               </h2>
               <p className="text-xs text-slate-400 truncate">
-                Persönlicher Hangar-, Template- & Geräte-Abgleich
+                {tr('Personal Hangar, Template & device sync', 'Persönlicher Hangar-, Template- & Geräte-Abgleich')}
               </p>
             </div>
           </div>
@@ -137,7 +143,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Schließen"
+            aria-label={tr('Close', 'Schließen')}
             className="min-w-[44px] min-h-[44px] rounded-lg bg-cockpit-card border border-cockpit-border flex items-center justify-center text-slate-300 hover:text-white transition"
           >
             <X className="w-5 h-5" />
@@ -159,13 +165,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               <div className="rounded-xl bg-cockpit-card border border-cockpit-border p-4 space-y-3">
                 <div className="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider">
                   <Smartphone className="w-4 h-4" />
-                  <span>Geräteübergreifende Cloud-Synchronisation</span>
+                  <span>{tr('Cross-Device Cloud Sync', 'Geräteübergreifende Cloud-Synchronisation')}</span>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  Mit Google anmelden, um deine 35+ Miniaturen, Custom Mechs,
-                  Aufstellungs-Templates und Gefechte automatisch zwischen PC,
-                  Pixel 6 und Lenovo Tablet über Firebase zu synchronisieren.
-                  Dein Kumpel braucht für 1v1-Räume weiterhin keinen Account!
+                  {tr(
+                    'Sign in with Google to automatically sync your 35+ miniatures, Custom Mechs, force templates and matches between PC, Pixel 6 and Lenovo tablet via Firebase. Your opponent still needs no account for 1v1 rooms!',
+                    'Mit Google anmelden, um deine 35+ Miniaturen, Custom Mechs, Aufstellungs-Templates und Gefechte automatisch zwischen PC, Pixel 6 und Lenovo Tablet über Firebase zu synchronisieren. Dein Kumpel braucht für 1v1-Räume weiterhin keinen Account!'
+                  )}
                 </p>
               </div>
 
@@ -178,12 +184,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 {busyAction === 'signin' ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>Anmeldung läuft…</span>
+                    <span>{tr('Signing in…', 'Anmeldung läuft…')}</span>
                   </>
                 ) : (
                   <>
                     <LogIn className="w-5 h-5" />
-                    <span>Mit Google anmelden</span>
+                    <span>{tr('Sign in with Google', 'Mit Google anmelden')}</span>
                   </>
                 )}
               </button>
@@ -197,7 +203,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     {user.photoURL ? (
                       <img
                         src={user.photoURL}
-                        alt={user.displayName || 'Profilbild'}
+                        alt={user.displayName || tr('Profile picture', 'Profilbild')}
                         referrerPolicy="no-referrer"
                         className="w-11 h-11 rounded-full border border-amber-400/50 object-cover shrink-0"
                       />
@@ -233,31 +239,31 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     {isSyncing ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Synchronisiert…</span>
+                        <span>{tr('Syncing…', 'Synchronisiert…')}</span>
                       </>
                     ) : syncStatus === 'synced' ? (
                       <>
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Synchron</span>
+                        <span>{tr('Synced', 'Synchron')}</span>
                       </>
                     ) : syncStatus === 'error' ? (
                       <>
                         <AlertCircle className="w-3.5 h-3.5" />
-                        <span>Sync-Fehler</span>
+                        <span>{tr('Sync Error', 'Sync-Fehler')}</span>
                       </>
                     ) : (
                       <>
                         <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>Bereit</span>
+                        <span>{tr('Ready', 'Bereit')}</span>
                       </>
                     )}
                   </span>
                 </div>
 
                 <div className="pt-2 border-t border-cockpit-border/70 flex items-center justify-between text-xs text-slate-400">
-                  <span>Letzter Cloud-Abgleich:</span>
+                  <span>{tr('Last cloud sync:', 'Letzter Cloud-Abgleich:')}</span>
                   <span className="font-mono text-slate-300">
-                    {formatSyncTimestamp(lastSyncedAt)}
+                    {formatSyncTimestamp(lastSyncedAt, lang, tr)}
                   </span>
                 </div>
               </div>
@@ -272,7 +278,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <RefreshCw
                     className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`}
                   />
-                  <span>Jetzt synchronisieren</span>
+                  <span>{tr('Sync Now', 'Jetzt synchronisieren')}</span>
                 </button>
 
                 <button
@@ -286,7 +292,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   ) : (
                     <LogOut className="w-4 h-4" />
                   )}
-                  <span>Abmelden</span>
+                  <span>{tr('Sign Out', 'Abmelden')}</span>
                 </button>
               </div>
             </div>
@@ -295,7 +301,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           {/* Local JSON Backup & Restore Section */}
           <div className="pt-2 border-t border-cockpit-border space-y-2.5">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Lokale Datensicherung (Offline JSON-Backup)
+              {tr('Local Backup (Offline JSON)', 'Lokale Datensicherung (Offline JSON-Backup)')}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
@@ -304,7 +310,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 className="min-h-[46px] px-3.5 rounded-xl bg-cockpit-card hover:bg-slate-700/70 border border-cockpit-border text-slate-200 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition"
               >
                 <Download className="w-4 h-4 text-amber-400" />
-                <span>Backup exportieren</span>
+                <span>{tr('Export Backup', 'Backup exportieren')}</span>
               </button>
 
               <button
@@ -313,7 +319,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 className="min-h-[46px] px-3.5 rounded-xl bg-cockpit-card hover:bg-slate-700/70 border border-cockpit-border text-slate-200 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition"
               >
                 <Upload className="w-4 h-4 text-cyan-400" />
-                <span>Backup wiederherstellen</span>
+                <span>{tr('Restore Backup', 'Backup wiederherstellen')}</span>
               </button>
             </div>
           </div>

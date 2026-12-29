@@ -155,26 +155,51 @@ html[data-theme='crt80s'] .bt-hud-box {
   background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
 }
 
-/* Clearly visible 80s CRT phosphor scanlines + subtle vignette when toggled on */
-html[data-theme='crt80s'][data-scanlines='on']::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 9999;
+/* Scanlines rendered strictly BEHIND text (on page & panel backgrounds, never over typography) */
+html[data-theme='crt80s'][data-scanlines='on'] body {
   background-image:
     repeating-linear-gradient(
       to bottom,
-      rgba(0, 0, 0, 0.42) 0px,
-      rgba(0, 0, 0, 0.42) 2px,
-      rgba(34, 197, 94, 0.05) 2px,
-      rgba(34, 197, 94, 0.05) 4px
+      rgba(0, 0, 0, 0.34) 0px,
+      rgba(0, 0, 0, 0.34) 1px,
+      rgba(34, 197, 94, 0.035) 1px,
+      rgba(34, 197, 94, 0.035) 3px
     ),
-    radial-gradient(
-      ellipse at center,
-      transparent 58%,
-      rgba(0, 0, 0, 0.45) 100%
-    );
+    linear-gradient(rgba(34, 197, 94, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 197, 94, 0.16) 1px, transparent 1px),
+    linear-gradient(rgba(34, 197, 94, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 197, 94, 0.08) 1px, transparent 1px);
+  background-size: 100% 3px, 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+}
+
+html[data-theme='crt80s'][data-scanlines='on'] .bg-cockpit-panel,
+html[data-theme='crt80s'][data-scanlines='on'] .bg-cockpit-panel\/95 {
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.32) 0px,
+      rgba(0, 0, 0, 0.32) 1px,
+      rgba(34, 197, 94, 0.03) 1px,
+      rgba(34, 197, 94, 0.03) 3px
+    ),
+    linear-gradient(rgba(34, 197, 94, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 197, 94, 0.09) 1px, transparent 1px);
+  background-size: 100% 3px, 24px 24px, 24px 24px;
+}
+
+html[data-theme='crt80s'][data-scanlines='on'] .bg-cockpit-card,
+html[data-theme='crt80s'][data-scanlines='on'] .bg-cockpit-card\/75 {
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.3) 0px,
+      rgba(0, 0, 0, 0.3) 1px,
+      rgba(34, 197, 94, 0.03) 1px,
+      rgba(34, 197, 94, 0.03) 3px
+    ),
+    linear-gradient(rgba(34, 197, 94, 0.11) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 197, 94, 0.11) 1px, transparent 1px);
+  background-size: 100% 3px, 20px 20px, 20px 20px;
 }
 
 /* iOS / iPadOS */

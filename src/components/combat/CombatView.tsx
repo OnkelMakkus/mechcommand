@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n/I18nContext';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -73,6 +74,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
   wakeLockActive = false,
   onToggleWakeLock
 }) => {
+  const { tr, lang } = useI18n();
   const [teamFilter, setTeamFilter] = useState<TeamFilter>('ALL');
   const [selectedZone, setSelectedZone] = useState<ArmorZone>('CT');
   const [rearView, setRearView] = useState<boolean>(false);
@@ -124,11 +126,10 @@ export const CombatView: React.FC<CombatViewProps> = ({
         <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-cockpit-amber/40 bg-cockpit-amber/15">
           <Shield className="h-9 w-9 text-cockpit-amber" />
         </div>
-        <h2 className="text-xl font-black text-white">Keine Mechs im Gefecht</h2>
+        <h2 className="text-xl font-black text-white">{tr('No mechs in combat', 'Keine Mechs im Gefecht')}</h2>
         <p className="mt-2 text-sm text-slate-300">
-          Füge BattleMechs aus dem Katalog, dem Matchmaker oder per{' '}
-          <span className="font-mono text-cockpit-cyan">.mtf</span>-Import hinzu, um den
-          Touch-Gefechtstracker zu starten.
+          {tr('Add BattleMechs from the catalog, the matchmaker or via', 'Füge BattleMechs aus dem Katalog, dem Matchmaker oder per')}{' '}
+          <span className="font-mono text-cockpit-cyan">.mtf</span>{tr(' import to start the touch combat tracker.', '-Import hinzu, um den Touch-Gefechtstracker zu starten.')}
         </p>
         <div className="mt-6 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
           <button
@@ -137,7 +138,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
             className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-cockpit-amber px-5 text-sm font-black text-slate-950 shadow-lg transition active:scale-95 hover:bg-amber-400"
           >
             <Plus className="h-5 w-5" />
-            <span>Mech hinzufügen</span>
+            <span>{tr('Add Mech', 'Mech hinzufügen')}</span>
           </button>
           <button
             type="button"
@@ -145,7 +146,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
             className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-cockpit-border bg-cockpit-card px-5 text-sm font-bold text-slate-100 transition active:scale-95 hover:border-cockpit-cyan"
           >
             <Radio className="h-5 w-5 text-cockpit-cyan" />
-            <span>Live-Raum beitreten</span>
+            <span>{tr('Join Live Room', 'Live-Raum beitreten')}</span>
           </button>
         </div>
       </div>
@@ -179,10 +180,9 @@ export const CombatView: React.FC<CombatViewProps> = ({
   const renderInternalsHiddenCard = () => (
     <div className="rounded-xl border border-cyan-500/40 bg-cockpit-panel p-6 text-center shadow-lg">
       <EyeOff className="mx-auto mb-2 h-8 w-8 text-cockpit-cyan" />
-      <h3 className="text-base font-bold text-white">Gegner-Interna verborgen</h3>
+      <h3 className="text-base font-bold text-white">{tr('Opponent internals hidden', 'Gegner-Interna verborgen')}</h3>
       <p className="mt-1 text-xs text-slate-300">
-        Im Live-Raum sind unaufgedeckte kritische Treffer und Munitionsvorräte des Gegners
-        ausgeblendet.
+        {tr('In a live room, unrevealed critical hits and ammo stocks of the opponent are hidden.', 'Im Live-Raum sind unaufgedeckte kritische Treffer und Munitionsvorräte des Gegners ausgeblendet.')}
       </p>
       <button
         type="button"
@@ -190,7 +190,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
         className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-cockpit-border bg-cockpit-card px-4 text-xs font-bold text-slate-200 hover:border-cockpit-cyan"
       >
         <Eye className="h-4 w-4 text-cockpit-cyan" />
-        <span>Trotzdem anzeigen</span>
+        <span>{tr('Show anyway', 'Trotzdem anzeigen')}</span>
       </button>
     </div>
   );
@@ -202,8 +202,8 @@ export const CombatView: React.FC<CombatViewProps> = ({
         <div className="inline-flex rounded-lg border border-cockpit-border bg-cockpit-bg p-0.5">
           {(
             [
-              { id: 'ALL' as const, label: `Alle (${mechs.length})` },
-              { id: 'A' as const, label: `Team A (${teamACount})` },
+              { id: 'ALL' as const, label: `${tr('All', 'Alle')} (${mechs.length})` },
+              { id: 'A' as const, label: `${tr('Team A', 'Team A')} (${teamACount})` },
               { id: 'B' as const, label: `Team B (${teamBCount})` }
             ] as const
           ).map((f) => (
@@ -242,13 +242,13 @@ export const CombatView: React.FC<CombatViewProps> = ({
             }`}
           >
             <Radio className={`h-4 w-4 ${roomCode ? 'animate-pulse text-emerald-400' : 'text-cockpit-cyan'}`} />
-            <span>{roomCode ? `Live: ${roomCode}` : 'Teilen'}</span>
+            <span>{roomCode ? `Live: ${roomCode}` : tr('Share', 'Teilen')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => onExportMul(teamFilter === 'ALL' ? undefined : teamFilter)}
-            title="Als MegaMek .mul exportieren"
+            title={tr('Export as MegaMek .mul', 'Als MegaMek .mul exportieren')}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-cockpit-border bg-cockpit-card px-3 text-xs font-bold text-slate-200 transition active:scale-95 hover:border-cockpit-amber"
           >
             <Download className="h-4 w-4 text-cockpit-amber" />
@@ -259,7 +259,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
             <button
               type="button"
               onClick={onToggleWakeLock}
-              title="Bildschirm am Spieltisch wach halten"
+              title={tr('Keep screen awake at the game table', 'Bildschirm am Spieltisch wach halten')}
               className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border px-2.5 text-xs font-bold transition active:scale-95 ${
                 wakeLockActive
                   ? 'border-amber-400 bg-amber-500/20 text-amber-300'
@@ -377,12 +377,12 @@ export const CombatView: React.FC<CombatViewProps> = ({
             <strong className="text-cockpit-amber">{activeMech.adjustedBv2}</strong>
           </span>
           <span className="rounded bg-cockpit-bg px-2 py-0.5 font-mono text-xs font-bold text-cockpit-cyan">
-            Runde {activeMech.turn}
+            {tr('Turn', 'Runde')} {activeMech.turn}
           </span>
           {activeStats.isDestroyed && (
             <span className="inline-flex items-center gap-1 rounded bg-red-600 px-2 py-0.5 text-xs font-extrabold text-white">
               <Skull className="h-3.5 w-3.5" />
-              AUSSER GEFECHT
+              {tr('OUT OF ACTION', 'AUSSER GEFECHT')}
             </span>
           )}
         </div>
@@ -395,7 +395,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
               className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-950/50 px-2.5 text-xs font-bold text-cyan-200"
             >
               <EyeOff className="h-3.5 w-3.5" />
-              <span>Verbergen</span>
+              <span>{tr('Hide', 'Verbergen')}</span>
             </button>
           )}
 
@@ -409,21 +409,21 @@ export const CombatView: React.FC<CombatViewProps> = ({
                 }}
                 className="min-h-[44px] rounded-lg bg-red-600 px-3 text-xs font-extrabold text-white"
               >
-                Wirklich entfernen
+                {tr('Confirm remove', 'Wirklich entfernen')}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmRemoveId(null)}
                 className="min-h-[44px] rounded-lg border border-cockpit-border bg-cockpit-panel px-2.5 text-xs font-bold text-slate-300"
               >
-                Abbrechen
+                {tr('Cancel', 'Abbrechen')}
               </button>
             </div>
           ) : (
             <button
               type="button"
               onClick={() => setConfirmRemoveId(activeMech.instanceId)}
-              aria-label="Mech aus Gefecht entfernen"
+              aria-label={tr('Remove mech from combat', 'Mech aus Gefecht entfernen')}
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-cockpit-border bg-cockpit-panel text-slate-400 transition hover:border-red-500/60 hover:text-red-400"
             >
               <Trash2 className="h-4 w-4" />
@@ -436,7 +436,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
       <div className="space-y-3 lg:hidden">
         {/* Sticky Mobile Combat Sub-Navigation (never collides with App bottom bar) */}
         <nav
-          aria-label="Gefechts-Bereiche"
+          aria-label={tr('Combat sections', 'Gefechts-Bereiche')}
           className="sticky top-[58px] z-20 rounded-xl border border-cockpit-border bg-cockpit-panel/95 p-1.5 shadow-lg backdrop-blur-md"
         >
           <div className="grid grid-cols-4 gap-1">
@@ -444,19 +444,19 @@ export const CombatView: React.FC<CombatViewProps> = ({
               [
                 {
                   id: 'armor' as const,
-                  label: 'Panzerung',
+                  label: tr('Armor', 'Panzerung'),
                   icon: Shield,
                   badge: null
                 },
                 {
                   id: 'heat' as const,
-                  label: 'Waffen/Hitze',
+                  label: tr('Weapons/Heat', 'Waffen/Hitze'),
                   icon: Flame,
                   badge: activeMech.heat > 0 ? `${activeMech.heat}` : null
                 },
                 {
                   id: 'crits' as const,
-                  label: 'Crits/Mun',
+                  label: tr('Crits/Ammo', 'Crits/Mun'),
                   icon: Wrench,
                   badge:
                     activeMech.pendingCritAlerts.length > 0
@@ -465,7 +465,7 @@ export const CombatView: React.FC<CombatViewProps> = ({
                 },
                 {
                   id: 'pilot' as const,
-                  label: 'Pilot',
+                  label: tr('Pilot', 'Pilot'),
                   icon: User,
                   badge:
                     activeMech.pilot.hits > 0 ? `${activeMech.pilot.hits}/6` : null
@@ -597,22 +597,22 @@ export const CombatView: React.FC<CombatViewProps> = ({
               [
                 {
                   id: 'heat' as const,
-                  label: 'Waffen & Hitze',
+                  label: tr('Weapons & Heat', 'Waffen & Hitze'),
                   icon: Flame,
                   badge: `🔥 ${activeMech.heat}`
                 },
                 {
                   id: 'crits' as const,
-                  label: 'Crits & Munition',
+                  label: tr('Critical Hits & Ammo', 'Crits & Munition'),
                   icon: Crosshair,
                   badge:
                     activeMech.pendingCritAlerts.length > 0
-                      ? `${activeMech.pendingCritAlerts.length} Warn.`
+                      ? `${activeMech.pendingCritAlerts.length} ${tr('warn.', 'Warn.')}`
                       : null
                 },
                 {
                   id: 'pilot' as const,
-                  label: 'Pilot & Status',
+                  label: tr('Pilot & Status', 'Pilot & Status'),
                   icon: User,
                   badge: `${activeMech.pilot.gunnery}/${activeMech.pilot.piloting}`
                 }

@@ -25,6 +25,7 @@ import {
   type GatorTargetContext
 } from '../../engine/combatRules';
 import { CombatRulesAssistant, type ClusterRequest } from './CombatRulesAssistant';
+import { useI18n } from '../../i18n/I18nContext';
 
 export interface HeatPilotPanelProps {
   mechState: CombatMechState;
@@ -46,7 +47,7 @@ const PILOT_HIT_LABELS = [
   { hit: 3, target: '7+' },
   { hit: 4, target: '10+' },
   { hit: 5, target: '11+' },
-  { hit: 6, target: 'TOT' }
+  { hit: 6, target: 'DEAD' }
 ];
 
 function isWeaponDestroyed(state: CombatMechState, weapon: MechWeaponMount): boolean {
@@ -81,6 +82,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
   onCommitEndPhase,
   hideWeaponsAmmo = false
 }) => {
+  const { tr } = useI18n();
   const [showScaleTable, setShowScaleTable] = useState(false);
   const [assistantOn, setAssistantOn] = useState(false);
   const [gatorCtx, setGatorCtx] = useState<GatorTargetContext>({ ...DEFAULT_GATOR_CONTEXT });
@@ -132,20 +134,20 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
               <div>
                 <div className="font-bold text-emerald-200">
-                  Runde {summary.turnNumber} abgeschlossen
+                  {tr(`Turn ${summary.turnNumber} complete`, `Runde ${summary.turnNumber} abgeschlossen`)}
                 </div>
                 <div className="mt-0.5 text-xs text-emerald-100/90">
-                  Hitze: +{summary.heatAdded} / −{summary.heatDissipated} Kühlung →{' '}
-                  <strong className="font-mono text-white">{summary.newHeat} Hitze</strong>
+                  {tr('Heat', 'Hitze')}: +{summary.heatAdded} / −{summary.heatDissipated} {tr('dissipated', 'Kühlung')} →{' '}
+                  <strong className="font-mono text-white">{summary.newHeat} {tr('Heat', 'Hitze')}</strong>
                 </div>
                 {summary.newlyDestroyedLocations.length > 0 && (
                   <div className="mt-1 text-xs font-bold text-red-300">
-                    Zerstörte Zonen: {summary.newlyDestroyedLocations.join(', ')}
+                    {tr('Destroyed locations', 'Zerstörte Zonen')}: {summary.newlyDestroyedLocations.join(', ')}
                   </div>
                 )}
                 {summary.newlyDestroyedWeapons.length > 0 && (
                   <div className="mt-0.5 text-xs text-amber-200">
-                    Zerstörte Waffen: {summary.newlyDestroyedWeapons.join(', ')}
+                    {tr('Destroyed weapons', 'Zerstörte Waffen')}: {summary.newlyDestroyedWeapons.join(', ')}
                   </div>
                 )}
                 {summary.alerts.length > 0 && (
@@ -160,7 +162,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             <button
               type="button"
               onClick={() => setDismissedTurnSummary(summary.turnNumber)}
-              aria-label="Zusammenfassung schließen"
+              aria-label={tr('Close summary', 'Zusammenfassung schließen')}
               className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-emerald-300 hover:bg-emerald-900/60"
             >
               <X className="h-4 w-4" />
@@ -176,10 +178,10 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
                 <Footprints className="h-4 w-4 text-cockpit-cyan" />
-                <span>Bewegung diese Runde</span>
+                <span>{tr('Movement this turn', 'Bewegung diese Runde')}</span>
               </div>
               <div className="font-mono text-xs text-slate-300">
-                Effektiv:{' '}
+                {tr('Effective', 'Effektiv')}:{' '}
                 <span className="font-bold text-cockpit-cyan">
                   {stats.effectiveWalkMP}/{stats.effectiveRunMP}/{stats.effectiveJumpMP}
                 </span>{' '}
@@ -192,28 +194,28 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                 [
                   {
                     mode: 'still' as const,
-                    label: 'Stehen',
+                    label: tr('Still', 'Stehen'),
                     heat: '+0',
                     mp: '0 MP',
                     disabled: false
                   },
                   {
                     mode: 'walk' as const,
-                    label: 'Gehen',
+                    label: tr('Walk', 'Gehen'),
                     heat: '+1',
                     mp: `${stats.effectiveWalkMP} MP`,
                     disabled: stats.effectiveWalkMP <= 0
                   },
                   {
                     mode: 'run' as const,
-                    label: 'Rennen',
+                    label: tr('Run', 'Rennen'),
                     heat: '+2',
                     mp: `${stats.effectiveRunMP} MP`,
                     disabled: stats.effectiveRunMP <= 0
                   },
                   {
                     mode: 'jump' as const,
-                    label: 'Springen',
+                    label: tr('Jump', 'Springen'),
                     heat: `+${jumpHeatDisplay}`,
                     mp: `${stats.effectiveJumpMP} MP`,
                     disabled: stats.effectiveJumpMP <= 0
@@ -250,9 +252,9 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             {mechState.movementMode === 'jump' && stats.effectiveJumpMP > 0 && (
               <div className="mt-2.5 flex items-center justify-between rounded-lg border border-cockpit-amber/40 bg-cockpit-bg/70 px-3 py-2">
                 <div>
-                  <div className="text-xs font-bold text-cockpit-amber">Sprung-Felder (Hexes)</div>
+                  <div className="text-xs font-bold text-cockpit-amber">{tr('Jump Hexes', 'Sprung-Felder (Hexes)')}</div>
                   <div className="text-[11px] text-slate-400">
-                    Min. 3 Hitze beim Springen (max. {stats.effectiveJumpMP} Felder)
+                    {tr(`Min. 3 heat when jumping (max. ${stats.effectiveJumpMP} hexes)`, `Min. 3 Hitze beim Springen (max. ${stats.effectiveJumpMP} Felder)`)}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -262,7 +264,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                       onSetMovement('jump', Math.max(1, (mechState.jumpHexes || 1) - 1))
                     }
                     disabled={(mechState.jumpHexes || 1) <= 1}
-                    aria-label="Sprungfelder verringern"
+                    aria-label={tr('Decrease jump hexes', 'Sprungfelder verringern')}
                     className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-cockpit-border bg-cockpit-card text-white active:scale-95 disabled:opacity-40"
                   >
                     <Minus className="h-4 w-4" />
@@ -279,7 +281,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                       )
                     }
                     disabled={(mechState.jumpHexes || 1) >= stats.effectiveJumpMP}
-                    aria-label="Sprungfelder erhöhen"
+                    aria-label={tr('Increase jump hexes', 'Sprungfelder erhöhen')}
                     className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-cockpit-border bg-cockpit-card text-white active:scale-95 disabled:opacity-40"
                   >
                     <Plus className="h-4 w-4" />
@@ -304,12 +306,12 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
               <Crosshair className="h-5 w-5 shrink-0 text-cockpit-accent" />
               <div className="min-w-0">
                 <div className="text-xs sm:text-sm font-black uppercase tracking-wider truncate">
-                  Kampf-Assistent: GATOR · Raketen/Cluster · Zonen & PSR
+                  {tr('Combat Assistant: GATOR · Missiles/Cluster · Hit Locations & PSR', 'Kampf-Assistent: GATOR · Raketen/Cluster · Zonen & PSR')}
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
                   {assistantOn
-                    ? 'Aktiv: Zielwerte (TN & %) + Cluster-Buttons erscheinen direkt bei jeder Waffe'
-                    : 'Antippen für GATOR-Rechner, 2D6-Missile-Treffer, Trefferzonen & PSR'}
+                    ? tr('Active: target numbers (TN & %) + cluster buttons appear on each weapon', 'Aktiv: Zielwerte (TN & %) + Cluster-Buttons erscheinen direkt bei jeder Waffe')
+                    : tr('Tap for GATOR calculator, 2D6 missile hits, hit locations & PSR', 'Antippen für GATOR-Rechner, 2D6-Missile-Treffer, Trefferzonen & PSR')}
                 </div>
               </div>
             </div>
@@ -320,7 +322,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                   : 'border border-cockpit-accent/50 bg-cockpit-bg text-cockpit-accent'
               }`}
             >
-              {assistantOn ? 'EIN' : 'ÖFFNEN'}
+              {assistantOn ? tr('ON', 'EIN') : tr('OPEN', 'ÖFFNEN')}
             </span>
           </button>
           {assistantOn && (
@@ -337,16 +339,16 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
                 <Crosshair className="h-4 w-4 text-cockpit-amber" />
-                <span>Waffen-Feuer-Liste ({mechState.firedWeaponIds.length} aktiv)</span>
+                <span>{tr(`Weapons & Heat (${mechState.firedWeaponIds.length} firing)`, `Waffen-Feuer-Liste (${mechState.firedWeaponIds.length} aktiv)`)}</span>
               </div>
               <span className="font-mono text-xs font-bold text-amber-400">
-                +{stats.weaponHeat} Hitze
+                +{stats.weaponHeat} {tr('Heat', 'Hitze')}
               </span>
             </div>
 
             {mechState.mech.weapons.length === 0 ? (
               <div className="rounded-lg border border-dashed border-cockpit-border p-4 text-center text-xs text-slate-400">
-                Keine Waffen montiert.
+                {tr('No weapons mounted.', 'Keine Waffen montiert.')}
               </div>
             ) : (
               <div className="space-y-1.5">
@@ -410,22 +412,22 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                           )}
                           {destroyed && (
                             <span className="rounded bg-red-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                              ZERSTÖRT
+                              {tr('DESTROYED', 'ZERSTÖRT')}
                             </span>
                           )}
                         </div>
 
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-300">
-                          <span className="text-amber-300">Hitze: {w.heat}</span>
+                          <span className="text-amber-300">{tr('Heat', 'Hitze')}: {w.heat}</span>
                           <span className="text-emerald-300">
                             DMG: {w.damageText ?? w.damage}
                           </span>
                           <span className="text-slate-400">
-                            RW: {w.minRange > 0 ? `${w.minRange}/` : '—/'}
+                            {tr('RNG', 'RW')}: {w.minRange > 0 ? `${w.minRange}/` : '—/'}
                             {w.shortRange}/{w.mediumRange}/{w.longRange}
                             {assistantOn && !destroyed && (() => {
                               const g = calculateGatorForWeapon(mechState, w, gatorCtx);
-                              const band = { short: 'S', medium: 'M', long: 'L', out: 'AUSSEN' }[g.rangeBand];
+                              const band = { short: 'S', medium: 'M', long: 'L', out: tr('OUT', 'AUSSEN') }[g.rangeBand];
                               return (
                                 <span className="ml-2 rounded bg-cyan-900/60 px-1.5 py-0.5 font-bold text-cockpit-cyan" title={g.breakdown.join(' ')}>
                                   {g.totalTargetNumber === null
@@ -460,13 +462,13 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                               e.stopPropagation();
                               if (spendableBin) onAdjustAmmo(spendableBin.id, -1);
                             }}
-                            title="1 Schuss verbrauchen"
+                            title={tr('Spend 1 round', '1 Schuss verbrauchen')}
                             className="flex min-h-[44px] flex-col items-center justify-center rounded-lg border border-cockpit-border bg-cockpit-bg px-2.5 text-[11px] font-bold text-slate-200 transition active:scale-95 hover:border-cockpit-cyan disabled:opacity-35"
                           >
                             <span className="font-mono text-xs text-cockpit-cyan">
                               {totalAmmo}
                             </span>
-                            <span className="text-[10px] text-slate-400">-1 Sch.</span>
+                            <span className="text-[10px] text-slate-400">{tr('-1 rd.', '-1 Sch.')}</span>
                           </button>
                         )}
 
@@ -492,10 +494,10 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
                 <Flame className="h-4 w-4 text-orange-400" />
-                <span>Hitze-Vorschau & Heat Scale (0–30)</span>
+                <span>{tr('Heat Preview & Heat Scale (0–30)', 'Hitze-Vorschau & Heat Scale (0–30)')}</span>
               </div>
               <span className="font-mono text-sm font-black text-white">
-                Aktuell: <span className="text-amber-400">{mechState.heat}</span> → Neu:{' '}
+                {tr('Current', 'Aktuell')}: <span className="text-amber-400">{mechState.heat}</span> → {tr('New', 'Neu')}:{' '}
                 <span
                   className={
                     stats.projectedHeat >= 19
@@ -515,15 +517,15 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             {/* Formula Bar */}
             <div className="mb-3 grid grid-cols-3 gap-1.5 rounded-lg border border-cockpit-border/80 bg-cockpit-bg/80 p-2 text-center font-mono text-xs sm:grid-cols-7">
               <div>
-                <div className="text-[10px] text-slate-400">Aktuell</div>
+                <div className="text-[10px] text-slate-400">{tr('Current', 'Aktuell')}</div>
                 <div className="font-bold text-slate-200">{mechState.heat}</div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-400">+Beweg.</div>
+                <div className="text-[10px] text-slate-400">{tr('+Move', '+Beweg.')}</div>
                 <div className="font-bold text-cyan-300">+{stats.movementHeat}</div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-400">+Waffen</div>
+                <div className="text-[10px] text-slate-400">{tr('+Weapons', '+Waffen')}</div>
                 <div className="font-bold text-amber-300">+{stats.weaponHeat}</div>
               </div>
               <div>
@@ -531,17 +533,17 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                 <div className="font-bold text-red-300">+{stats.engineHeat}</div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-400">+Sonst.</div>
+                <div className="text-[10px] text-slate-400">{tr('+Other', '+Sonst.')}</div>
                 <div className="font-bold text-orange-300">+{mechState.otherHeat}</div>
               </div>
               <div>
-                <div className="text-[10px] text-slate-400">−Kühlung</div>
+                <div className="text-[10px] text-slate-400">{tr('−Dissip.', '−Kühlung')}</div>
                 <div className="font-bold text-emerald-400">
                   −{stats.effectiveHeatDissipation}
                 </div>
               </div>
               <div className="col-span-3 rounded bg-cockpit-card py-0.5 sm:col-span-1">
-                <div className="text-[10px] text-slate-400">= Neu</div>
+                <div className="text-[10px] text-slate-400">= {tr('New', 'Neu')}</div>
                 <div className="text-sm font-black text-white">{stats.projectedHeat}</div>
               </div>
             </div>
@@ -549,14 +551,14 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             {/* Other Heat Stepper */}
             <div className="mb-3 flex items-center justify-between rounded-lg border border-cockpit-border/70 bg-cockpit-card/50 px-3 py-1.5">
               <span className="text-xs font-semibold text-slate-300">
-                Sonstige Hitze (Feuer, Flamer, Plasma)
+                {tr('Other heat (fire, flamer, plasma)', 'Sonstige Hitze (Feuer, Flamer, Plasma)')}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onSetOtherHeat(Math.max(0, mechState.otherHeat - 1))}
                   disabled={mechState.otherHeat <= 0}
-                  aria-label="Sonstige Hitze verringern"
+                  aria-label={tr('Decrease other heat', 'Sonstige Hitze verringern')}
                   className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-cockpit-border bg-cockpit-bg text-white active:scale-95 disabled:opacity-40"
                 >
                   <Minus className="h-4 w-4" />
@@ -567,7 +569,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onSetOtherHeat(mechState.otherHeat + 1)}
-                  aria-label="Sonstige Hitze erhöhen"
+                  aria-label={tr('Increase other heat', 'Sonstige Hitze erhöhen')}
                   className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-cockpit-border bg-cockpit-bg text-white active:scale-95"
                 >
                   <Plus className="h-4 w-4" />
@@ -586,7 +588,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                 <div
                   className="absolute top-0 bottom-0 w-1 bg-white shadow"
                   style={{ left: `${Math.min(100, (mechState.heat / 30) * 100)}%` }}
-                  title={`Aktuelle Hitze: ${mechState.heat}`}
+                  title={`${tr('Current heat', 'Aktuelle Hitze')}: ${mechState.heat}`}
                 />
               </div>
               <div className="mt-1 flex justify-between font-mono text-[10px] text-slate-400">
@@ -609,11 +611,11 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                     : 'border-cockpit-border/60 bg-cockpit-bg/50 text-slate-500'
                 }`}
               >
-                <div className="text-[10px] uppercase">Bewegung</div>
+                <div className="text-[10px] uppercase">{tr('Movement', 'Bewegung')}</div>
                 <div className="font-mono font-black">
                   {stats.activeHeatEffects.movementPenalty > 0
                     ? `−${stats.activeHeatEffects.movementPenalty} MP`
-                    : 'Normal'}
+                    : tr('Normal', 'Normal')}
                 </div>
               </div>
 
@@ -624,7 +626,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                     : 'border-cockpit-border/60 bg-cockpit-bg/50 text-slate-500'
                 }`}
               >
-                <div className="text-[10px] uppercase">Treffer-Malus</div>
+                <div className="text-[10px] uppercase">{tr('To-Hit Mod.', 'Treffer-Malus')}</div>
                 <div className="font-mono font-black">
                   {stats.activeHeatEffects.toHitPenalty > 0
                     ? `+${stats.activeHeatEffects.toHitPenalty}`
@@ -642,10 +644,10 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                 <div className="text-[10px] uppercase">Shutdown</div>
                 <div className="font-mono font-black">
                   {stats.activeHeatEffects.shutdownTarget === null
-                    ? 'Sicher'
+                    ? tr('Safe', 'Sicher')
                     : stats.activeHeatEffects.shutdownTarget >= 99
                       ? 'AUTO!'
-                      : `2W6 ≥ ${stats.activeHeatEffects.shutdownTarget}+`}
+                      : `2D6 ≥ ${stats.activeHeatEffects.shutdownTarget}+`}
                 </div>
               </div>
 
@@ -656,11 +658,11 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                     : 'border-cockpit-border/60 bg-cockpit-bg/50 text-slate-500'
                 }`}
               >
-                <div className="text-[10px] uppercase">Mun-Explosion</div>
+                <div className="text-[10px] uppercase">{tr('Ammo Explosion', 'Mun-Explosion')}</div>
                 <div className="font-mono font-black">
                   {stats.activeHeatEffects.ammoExplosionTarget === null
-                    ? 'Sicher'
-                    : `2W6 ≥ ${stats.activeHeatEffects.ammoExplosionTarget}+`}
+                    ? tr('Safe', 'Sicher')
+                    : `2D6 ≥ ${stats.activeHeatEffects.ammoExplosionTarget}+`}
                 </div>
               </div>
             </div>
@@ -671,7 +673,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
               onClick={() => setShowScaleTable((v) => !v)}
               className="mt-2 flex min-h-[44px] w-full items-center justify-between rounded-lg border border-cockpit-border/60 bg-cockpit-bg/40 px-3 text-xs font-semibold text-slate-300 hover:text-white"
             >
-              <span>Heat Scale Tabelle (0–30) {showScaleTable ? 'ausblenden' : 'anzeigen'}</span>
+              <span>{tr('Heat Scale Table (0–30)', 'Heat Scale Tabelle (0–30)')} {showScaleTable ? tr('hide', 'ausblenden') : tr('show', 'anzeigen')}</span>
               {showScaleTable ? (
                 <ChevronUp className="h-4 w-4" />
               ) : (
@@ -694,7 +696,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                           : 'border-cockpit-border/40 bg-cockpit-bg/40 text-slate-400'
                       }`}
                     >
-                      <span className="font-mono font-bold">Hitze {ef.level}</span>
+                      <span className="font-mono font-bold">{tr('Heat', 'Hitze')} {ef.level}</span>
                       <span>{ef.label}</span>
                     </div>
                   );
@@ -710,7 +712,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
               <User className="h-4 w-4 text-cockpit-cyan" />
-              <span>Pilot & Pilotenschaden</span>
+              <span>{tr('Pilot & Pilot Damage', 'Pilot & Pilotenschaden')}</span>
             </div>
             <span className="rounded-full border border-cockpit-amber/40 bg-cockpit-amber/15 px-2.5 py-0.5 font-mono text-xs font-black text-cockpit-amber">
               BV2: {adjustedBv2}
@@ -721,13 +723,13 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
           <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="sm:col-span-1">
               <label className="mb-1 block text-[11px] font-semibold uppercase text-slate-400">
-                Pilotenname
+                {tr('Pilot Name', 'Pilotenname')}
               </label>
               <input
                 type="text"
                 value={mechState.pilot.name}
                 onChange={(e) => onSetPilotInfo({ name: e.target.value })}
-                placeholder="MechKrieger..."
+                placeholder={tr('MechWarrior...', 'MechKrieger...')}
                 className="min-h-[44px] w-full rounded-lg border border-cockpit-border bg-cockpit-bg px-3 text-sm font-semibold text-white placeholder-slate-500 focus:border-cockpit-amber focus:outline-none"
               />
             </div>
@@ -735,7 +737,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             {/* Gunnery */}
             <div>
               <label className="mb-1 block text-[11px] font-semibold uppercase text-slate-400">
-                Schießen (Gunnery)
+                {tr('Gunnery', 'Schießen (Gunnery)')}
               </label>
               <div className="flex items-center justify-between rounded-lg border border-cockpit-border bg-cockpit-bg p-1">
                 <button
@@ -744,7 +746,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                     onSetPilotInfo({ gunnery: Math.max(0, mechState.pilot.gunnery - 1) })
                   }
                   disabled={mechState.pilot.gunnery <= 0}
-                  aria-label="Gunnery verringern"
+                  aria-label={tr('Decrease Gunnery', 'Gunnery verringern')}
                   className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md bg-cockpit-card text-white active:scale-95 disabled:opacity-40"
                 >
                   <Minus className="h-4 w-4" />
@@ -758,7 +760,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                     onSetPilotInfo({ gunnery: Math.min(8, mechState.pilot.gunnery + 1) })
                   }
                   disabled={mechState.pilot.gunnery >= 8}
-                  aria-label="Gunnery erhöhen"
+                  aria-label={tr('Increase Gunnery', 'Gunnery erhöhen')}
                   className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md bg-cockpit-card text-white active:scale-95 disabled:opacity-40"
                 >
                   <Plus className="h-4 w-4" />
@@ -769,7 +771,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             {/* Piloting */}
             <div>
               <label className="mb-1 block text-[11px] font-semibold uppercase text-slate-400">
-                Steuern (Piloting)
+                {tr('Piloting', 'Steuern (Piloting)')}
               </label>
               <div className="flex items-center justify-between rounded-lg border border-cockpit-border bg-cockpit-bg p-1">
                 <button
@@ -778,7 +780,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                     onSetPilotInfo({ piloting: Math.max(0, mechState.pilot.piloting - 1) })
                   }
                   disabled={mechState.pilot.piloting <= 0}
-                  aria-label="Piloting verringern"
+                  aria-label={tr('Decrease Piloting', 'Piloting verringern')}
                   className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md bg-cockpit-card text-white active:scale-95 disabled:opacity-40"
                 >
                   <Minus className="h-4 w-4" />
@@ -792,7 +794,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                     onSetPilotInfo({ piloting: Math.min(8, mechState.pilot.piloting + 1) })
                   }
                   disabled={mechState.pilot.piloting >= 8}
-                  aria-label="Piloting erhöhen"
+                  aria-label={tr('Increase Piloting', 'Piloting erhöhen')}
                   className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md bg-cockpit-card text-white active:scale-95 disabled:opacity-40"
                 >
                   <Plus className="h-4 w-4" />
@@ -804,7 +806,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
           {/* IS / Clan skill presets */}
           <div className="mb-4">
             <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase text-slate-400">
-              <span>Skillset-Stufen</span>
+              <span>{tr('Skill Tiers', 'Skillset-Stufen')}</span>
               <span className="rounded-full border border-cockpit-border bg-cockpit-bg px-2 py-0.5 font-mono text-cockpit-cyan">
                 {mechState.mech.techBase === 'Clan' ? 'Clan Standard 3/4' : 'Inner Sphere Standard 4/5'}
               </span>
@@ -835,14 +837,14 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             <div className="mb-1.5 flex items-center justify-between text-xs">
               <span className="flex items-center gap-1 font-semibold text-slate-300">
                 <HeartPulse className="h-4 w-4 text-red-400" />
-                Pilotentreffer ({mechState.pilot.hits}/6)
+                {tr('Pilot Hits', 'Pilotentreffer')} ({mechState.pilot.hits}/6)
               </span>
               <span className="font-mono text-xs font-bold text-amber-300">
                 {mechState.pilot.hits === 0
-                  ? 'Unverletzt'
+                  ? tr('Unhurt', 'Unverletzt')
                   : mechState.pilot.hits >= 6
-                    ? 'PILOT TOT'
-                    : `Bewusstsein: 2W6 ≥ ${stats.consciousnessTarget}+`}
+                    ? tr('PILOT DEAD', 'PILOT TOT')
+                    : `${tr('Consciousness', 'Bewusstsein')}: 2D6 ≥ ${stats.consciousnessTarget}+`}
               </span>
             </div>
 
@@ -887,7 +889,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
               ) : (
                 <AlertTriangle className="h-4 w-4 animate-pulse text-red-400" />
               )}
-              Bewusstseins-Status
+              {tr('Consciousness Status', 'Bewusstseins-Status')}
             </span>
             <button
               type="button"
@@ -898,7 +900,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
                   : 'bg-red-600 text-white shadow'
               }`}
             >
-              {mechState.pilot.conscious ? 'Bei Bewusstsein' : 'BEWUSSTLOS'}
+              {mechState.pilot.conscious ? tr('Conscious', 'Bei Bewusstsein') : tr('UNCONSCIOUS', 'BEWUSSTLOS')}
             </button>
           </div>
         </div>
@@ -912,7 +914,7 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
       >
         <CheckCircle2 className="h-5 w-5" />
         <span>
-          Runde {mechState.turn} abschließen (End Phase) → Hitze {stats.projectedHeat}
+          {tr(`End Phase (Turn ${mechState.turn}) → Heat ${stats.projectedHeat}`, `Runde ${mechState.turn} abschließen (End Phase) → Hitze ${stats.projectedHeat}`)}
         </span>
       </button>
     </div>

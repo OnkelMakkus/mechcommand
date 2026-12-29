@@ -31,6 +31,7 @@ import {
   generateBalancedMatchups,
   getFactionBaselinePilotSkills
 } from '../../engine/matchmaker';
+import { useI18n } from '../../i18n/I18nContext';
 
 export interface TemplatesViewProps {
   templates: ForceTemplate[];
@@ -59,20 +60,16 @@ const ALL_ERAS: EraTag[] = [
   'ilClan'
 ];
 
-const CATEGORY_META: Array<{ id: TacticalCategory; label: string }> = [
-  { id: 'balanced', label: 'Ausgewogen' },
-  { id: 'scout', label: 'Scout / Aufklärung' },
-  { id: 'brawler', label: 'Brawler' },
-  { id: 'fire-support', label: 'Fire Support' },
-  { id: 'urban', label: 'Stadtkampf' },
-  { id: 'heavy-assault', label: 'Schwerer Sturm' },
-  { id: 'is-vs-clan', label: 'IS vs. Clan' },
-  { id: 'solaris', label: 'Solaris Duell' }
+const CATEGORY_META: Array<{ id: TacticalCategory; en: string; de: string }> = [
+  { id: 'balanced', en: 'Balanced', de: 'Ausgewogen' },
+  { id: 'scout', en: 'Recon / Scout', de: 'Scout / Aufklärung' },
+  { id: 'brawler', en: 'Brawler', de: 'Brawler' },
+  { id: 'fire-support', en: 'Fire Support / Sniper', de: 'Fire Support' },
+  { id: 'urban', en: 'Urban / Jump', de: 'Stadtkampf' },
+  { id: 'heavy-assault', en: 'Heavy Assault', de: 'Schwerer Sturm' },
+  { id: 'is-vs-clan', en: 'IS vs. Clan', de: 'IS vs. Clan' },
+  { id: 'solaris', en: 'Solaris Duel', de: 'Solaris Duell' }
 ];
-
-function getCategoryLabel(cat: TacticalCategory): string {
-  return CATEGORY_META.find((c) => c.id === cat)?.label ?? 'Ausgewogen';
-}
 
 function matchedToTemplateEntry(
   u: MatchedUnit,
@@ -103,6 +100,12 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
   onShareTemplate,
   onGoToMatchmaker
 }) => {
+  const { lang, tr } = useI18n();
+  const numLocale = lang === 'de' ? 'de-DE' : 'en-US';
+  const getCategoryLabel = (cat: TacticalCategory): string => {
+    const f = CATEGORY_META.find((c) => c.id === cat);
+    return f ? tr(f.en, f.de) : tr('Balanced', 'Ausgewogen');
+  };
   const [activeTab, setActiveTab] = useState<'matchups' | 'forces'>('matchups');
 
   // Quick Random Suggestion Bar State
@@ -241,7 +244,10 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
 
     if (!results || results.length === 0) {
       setQuickError(
-        'Für diese Kategorie & Jahresgrenze konnte aus deinem Hangar kein Matchup gebaut werden. Öffne den Matchmaker für erweiterte Filter.'
+        tr(
+          'Could not build a matchup for this category & year limit from your hangar. Open the Matchmaker for advanced filters.',
+          'Für diese Kategorie & Jahresgrenze konnte aus deinem Hangar kein Matchup gebaut werden. Öffne den Matchmaker für erweiterte Filter.'
+        )
       );
       setQuickSuggestion(null);
       return;
@@ -269,11 +275,16 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
       )} BV)`,
       kind: 'matchup',
       category: cat,
-      notes: `Zufallsvorschlag (Jahr ≤ ${
-        cat === 'is-vs-clan' ? Math.max(3050, quickYearMax) : quickYearMax
-      })`,
-      teamAName: cat === 'is-vs-clan' ? 'Inner Sphere Lanze' : 'Team Alpha',
-      teamBName: cat === 'is-vs-clan' ? 'Clan Stern' : 'Team Bravo',
+      notes: tr(
+        `Random suggestion (Year ≤ ${
+          cat === 'is-vs-clan' ? Math.max(3050, quickYearMax) : quickYearMax
+        })`,
+        `Zufallsvorschlag (Jahr ≤ ${
+          cat === 'is-vs-clan' ? Math.max(3050, quickYearMax) : quickYearMax
+        })`
+      ),
+      teamAName: cat === 'is-vs-clan' ? tr('Inner Sphere Lance', 'Inner Sphere Lanze') : 'Team Alpha',
+      teamBName: cat === 'is-vs-clan' ? tr('Clan Star', 'Clan Stern') : 'Team Bravo',
       teamA: entriesA,
       teamB: entriesB,
       totalBvA: quickSuggestion.teamABv2,
@@ -299,8 +310,8 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
       await onLaunchMatchup(
         entriesA,
         entriesB,
-        cat === 'is-vs-clan' ? 'Inner Sphere Lanze' : 'Team Alpha',
-        cat === 'is-vs-clan' ? 'Clan Stern' : 'Team Bravo'
+        cat === 'is-vs-clan' ? tr('Inner Sphere Lance', 'Inner Sphere Lanze') : 'Team Alpha',
+        cat === 'is-vs-clan' ? tr('Clan Star', 'Clan Stern') : 'Team Bravo'
       );
     } finally {
       setBusyId(null);
@@ -389,7 +400,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
     const now = Date.now();
     const cleanName =
       builderName.trim() ||
-      `${getCategoryLabel(builderCategory)} Aufstellung (${builderTotalBv} BV)`;
+      `${getCategoryLabel(builderCategory)} ${tr('Force', 'Aufstellung')} (${builderTotalBv} BV)`;
     const tpl: ForceTemplate = {
       id: `tpl-force-${now}-${Math.random().toString(36).slice(2, 6)}`,
       name: cleanName,
@@ -434,11 +445,13 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
             <Dices className="w-5 h-5 text-amber-400 shrink-0" />
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-100">
-                Schneller Zufalls-Vorschlag nach Kategorie
+                {tr('Quick Random Suggestion by Category', 'Schneller Zufalls-Vorschlag nach Kategorie')}
               </h2>
               <p className="text-xs text-slate-400">
-                Würfelt sofort ein faires Setup aus deinem Hangar (IS 4/5 vs. Clan
-                3/4) zum Speichern oder Direktspielen
+                {tr(
+                  'Instantly rolls a fair setup from your hangar (IS 4/5 vs. Clan 3/4) to save or play right away',
+                  'Würfelt sofort ein faires Setup aus deinem Hangar (IS 4/5 vs. Clan 3/4) zum Speichern oder Direktspielen'
+                )}
               </p>
             </div>
           </div>
@@ -448,7 +461,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
             className="min-h-[44px] px-3.5 rounded-lg bg-cockpit-bg hover:bg-cockpit-card border border-cockpit-border text-cyan-300 text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto"
           >
             <Sliders className="w-4 h-4" />
-            <span>Profi-Matchmaker öffnen</span>
+            <span>{tr('Open Advanced Matchmaker', 'Profi-Matchmaker öffnen')}</span>
           </button>
         </div>
 
@@ -465,7 +478,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                   : 'bg-cockpit-bg border-cockpit-border text-slate-300 hover:border-amber-400/50'
               }`}
             >
-              {cat.label}
+              {tr(cat.en, cat.de)}
             </button>
           ))}
         </div>
@@ -473,7 +486,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
         {/* Target BV2 + Max Year + Roll Button */}
         <div className="flex flex-wrap items-stretch lg:items-center gap-2.5">
           <div className="flex flex-wrap items-center gap-1.5 bg-cockpit-bg border border-cockpit-border rounded-lg px-2.5 py-1.5">
-            <span className="text-xs font-bold text-slate-400">Ziel-BV2:</span>
+            <span className="text-xs font-bold text-slate-400">{tr('Target BV2:', 'Ziel-BV2:')}</span>
             {[3000, 4000, 5000, 6000, 7500].map((bv) => (
               <button
                 key={bv}
@@ -491,7 +504,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 bg-cockpit-bg border border-cockpit-border rounded-lg px-2.5 py-1.5">
-            <span className="text-xs font-bold text-slate-400">Bis Jahr:</span>
+            <span className="text-xs font-bold text-slate-400">{tr('Max Year:', 'Bis Jahr:')}</span>
             {[3025, 3052, 3067, 3151].map((yr) => (
               <button
                 key={yr}
@@ -514,7 +527,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
             className="lg:ml-auto min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow whitespace-nowrap"
           >
             <Dices className="w-4 h-4" />
-            <span>Zufalls-Matchup würfeln</span>
+            <span>{tr('Roll Random Matchup', 'Zufalls-Matchup würfeln')}</span>
           </button>
         </div>
 
@@ -547,12 +560,12 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                   {quickSavedFeedback ? (
                     <>
                       <Check className="w-4 h-4 text-emerald-400" />
-                      <span>Als Template gespeichert!</span>
+                      <span>{tr('Saved as Template!', 'Als Template gespeichert!')}</span>
                     </>
                   ) : (
                     <>
                       <Bookmark className="w-4 h-4" />
-                      <span>Als Template speichern</span>
+                      <span>{tr('Save as Template', 'Als Template speichern')}</span>
                     </>
                   )}
                 </button>
@@ -564,7 +577,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                   className="min-h-[44px] px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow"
                 >
                   <Play className="w-4 h-4" />
-                  <span>Direkt spielen</span>
+                  <span>{tr('Play Now', 'Direkt spielen')}</span>
                 </button>
               </div>
             </div>
@@ -633,7 +646,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
             }`}
           >
             <Swords className="w-4 h-4" />
-            <span>1v1-Matchup-Templates ({matchupTemplates.length})</span>
+            <span>{tr(`1v1 Matchups (${matchupTemplates.length})`, `1v1-Matchup-Templates (${matchupTemplates.length})`)}</span>
           </button>
 
           <button
@@ -646,7 +659,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
             }`}
           >
             <Layers className="w-4 h-4" />
-            <span>Lanzen &amp; Sterne ({forceTemplates.length})</span>
+            <span>{tr(`Lances & Stars (${forceTemplates.length})`, `Lanzen & Sterne (${forceTemplates.length})`)}</span>
           </button>
         </div>
 
@@ -660,7 +673,9 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
         >
           {showBuilder ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
           <span>
-            {showBuilder ? 'Builder schließen' : 'Neue Lanze / Stern bauen'}
+            {showBuilder
+              ? tr('Close Builder', 'Builder schließen')
+              : tr('Build New Lance / Star', 'Neue Lanze / Stern bauen')}
           </span>
         </button>
       </div>
@@ -670,10 +685,10 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
         <div className="bg-cockpit-panel border border-cyan-400/50 rounded-xl p-4 sm:p-5 space-y-4 shadow-xl">
           <div className="flex items-center justify-between border-b border-cockpit-border pb-2.5">
             <h3 className="text-base font-bold text-cyan-300">
-              Neue Einzel-Aufstellung (Lanze / Stern) erstellen
+              {tr('Create New Single Force (Lance / Star)', 'Neue Einzel-Aufstellung (Lanze / Stern) erstellen')}
             </h3>
             <span className="text-sm font-extrabold text-emerald-400">
-              Gesamt: {builderTotalBv.toLocaleString('de-DE')} BV2 (
+              {tr('Total', 'Gesamt')}: {builderTotalBv.toLocaleString(numLocale)} BV2 (
               {builderUnits.length} Mechs)
             </span>
           </div>
@@ -683,7 +698,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
               type="text"
               value={builderName}
               onChange={(e) => setBuilderName(e.target.value)}
-              placeholder="Name (z. B. Steiner Schwere Lanze 3050)"
+              placeholder={tr('Name (e.g. Steiner Heavy Lance 3050)', 'Name (z. B. Steiner Schwere Lanze 3050)')}
               className="min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-100"
             />
             <select
@@ -695,7 +710,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
             >
               {CATEGORY_META.map((c) => (
                 <option key={c.id} value={c.id}>
-                  Kategorie: {c.label}
+                  {tr('Category', 'Kategorie')}: {tr(c.en, c.de)}
                 </option>
               ))}
             </select>
@@ -703,7 +718,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
               type="text"
               value={builderNotes}
               onChange={(e) => setBuilderNotes(e.target.value)}
-              placeholder="Notiz (optional)"
+              placeholder={tr('Note (optional)', 'Notiz (optional)')}
               className="min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-100"
             />
           </div>
@@ -718,7 +733,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                     type="text"
                     value={builderSearch}
                     onChange={(e) => setBuilderSearch(e.target.value)}
-                    placeholder="Mech suchen (z. B. Atlas, Mad Cat)..."
+                    placeholder={tr('Search Mech (e.g. Atlas, Mad Cat)...', 'Mech suchen (z. B. Atlas, Mad Cat)...')}
                     className="w-full min-h-[44px] pl-9 pr-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-xs sm:text-sm text-slate-100"
                   />
                 </div>
@@ -731,7 +746,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                       : 'bg-cockpit-bg border-cockpit-border text-slate-400'
                   }`}
                 >
-                  {builderOnlyHangar ? 'Nur Hangar' : 'Alle 4.105'}
+                  {builderOnlyHangar ? tr('Hangar Only', 'Nur Hangar') : tr('All 4,105', 'Alle 4.105')}
                 </button>
               </div>
 
@@ -747,7 +762,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                         <span className="text-slate-400">({m.year})</span>
                       </div>
                       <div className="text-slate-400">
-                        {m.tonnage}t • {m.techBase} • Basis {m.bv2} BV
+                        {m.tonnage}t • {m.techBase} • {tr('Base', 'Basis')} {m.bv2} BV
                       </div>
                     </div>
                     <button
@@ -756,7 +771,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                       className="min-h-[44px] px-3 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 font-bold shrink-0 flex items-center gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Rein</span>
+                      <span>{tr('Add', 'Rein')}</span>
                     </button>
                   </div>
                 ))}
@@ -766,13 +781,14 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
             {/* Current Force Roster */}
             <div className="space-y-2">
               <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                Gewählte Einheiten ({builderUnits.length})
+                {tr('Selected Units', 'Gewählte Einheiten')} ({builderUnits.length})
               </div>
               {builderUnits.length === 0 ? (
                 <div className="rounded-lg bg-cockpit-bg border border-cockpit-border p-6 text-center text-xs text-slate-400">
-                  Wähle links BattleMechs aus, um deine Lanze oder deinen Stern
-                  zusammenzustellen. Clan-Mechs starten automatisch mit 3/4,
-                  IS-Mechs mit 4/5.
+                  {tr(
+                    'Select BattleMechs on the left to assemble your Lance or Star. Clan Mechs start at 3/4 automatically, IS Mechs at 4/5.',
+                    'Wähle links BattleMechs aus, um deine Lanze oder deinen Stern zusammenzustellen. Clan-Mechs starten automatisch mit 3/4, IS-Mechs mit 4/5.'
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -841,7 +857,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                         <button
                           type="button"
                           onClick={() => removeBuilderUnit(idx)}
-                          aria-label="Einheit entfernen"
+                          aria-label={tr('Remove unit', 'Einheit entfernen')}
                           className="min-w-[44px] min-h-[44px] rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 flex items-center justify-center"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -859,7 +875,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                 className="w-full min-h-[46px] rounded-xl bg-cyan-500 hover:bg-cyan-400 disabled:opacity-40 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2"
               >
                 <Bookmark className="w-4 h-4" />
-                <span>Lanze / Stern als Template speichern</span>
+                <span>{tr('Save Lance / Star as Template', 'Lanze / Stern als Template speichern')}</span>
               </button>
             </div>
           </div>
@@ -873,11 +889,13 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
             <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-8 text-center space-y-3">
               <Bookmark className="w-10 h-10 text-amber-400 mx-auto" />
               <h3 className="text-lg font-bold text-slate-100">
-                Noch keine 1v1-Matchup-Templates gespeichert
+                {tr('No 1v1 matchup templates saved yet', 'Noch keine 1v1-Matchup-Templates gespeichert')}
               </h3>
               <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
-                Würfle oben per Schnell-Vorschlag ein Matchup aus deinem Hangar
-                oder speichere deine Lieblings-Paarung direkt im Matchmaker.
+                {tr(
+                  'Roll a matchup from your hangar using the quick suggestion above or save your favorite pairing directly in the Matchmaker.',
+                  'Würfle oben per Schnell-Vorschlag ein Matchup aus deinem Hangar oder speichere deine Lieblings-Paarung direkt im Matchmaker.'
+                )}
               </p>
             </div>
           ) : (
@@ -974,7 +992,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                         className="flex-1 min-h-[44px] px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow"
                       >
                         <Play className="w-4 h-4" />
-                        <span>Ins Gefecht starten</span>
+                        <span>{tr('Load into Combat', 'Ins Gefecht starten')}</span>
                       </button>
 
                       {onShareTemplate && (
@@ -984,14 +1002,14 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                           className="min-h-[44px] px-3.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-xs font-bold flex items-center gap-1.5"
                         >
                           <Share2 className="w-4 h-4" />
-                          <span>Teilen</span>
+                          <span>{tr('Share', 'Teilen')}</span>
                         </button>
                       )}
 
                       <button
                         type="button"
                         onClick={() => onDeleteTemplate(tpl.id)}
-                        aria-label="Template löschen"
+                        aria-label={tr('Delete template', 'Template löschen')}
                         className="min-w-[44px] min-h-[44px] rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 flex items-center justify-center"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1014,22 +1032,22 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
                 <div className="rounded-lg bg-cockpit-bg border border-amber-500/40 px-3 py-2">
                   <div className="text-[11px] font-bold uppercase text-amber-400">
-                    Team Alpha Auswahl
+                    {tr('Team Alpha Selection', 'Team Alpha Auswahl')}
                   </div>
                   <div className="text-sm font-bold text-slate-100 truncate">
                     {selectedForceA
                       ? `${selectedForceA.name} (${selectedForceA.totalBvA} BV)`
-                      : 'Unten „Als Team A“ wählen...'}
+                      : tr('Pick "As Team A" below...', 'Unten „Als Team A“ wählen...')}
                   </div>
                 </div>
                 <div className="rounded-lg bg-cockpit-bg border border-cyan-500/40 px-3 py-2">
                   <div className="text-[11px] font-bold uppercase text-cyan-400">
-                    Team Bravo Auswahl
+                    {tr('Team Bravo Selection', 'Team Bravo Auswahl')}
                   </div>
                   <div className="text-sm font-bold text-slate-100 truncate">
                     {selectedForceB
                       ? `${selectedForceB.name} (${selectedForceB.totalBvA} BV)`
-                      : 'Unten „Als Team B“ wählen...'}
+                      : tr('Pick "As Team B" below...', 'Unten „Als Team B“ wählen...')}
                   </div>
                 </div>
               </div>
@@ -1062,7 +1080,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                   className="min-h-[46px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-sm flex items-center gap-2 shadow"
                 >
                   <Play className="w-4 h-4" />
-                  <span>Kombiniertes 1v1 starten</span>
+                  <span>{tr('Start Combined 1v1', 'Kombiniertes 1v1 starten')}</span>
                 </button>
               </div>
             </div>
@@ -1072,12 +1090,13 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
             <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-8 text-center space-y-3">
               <Layers className="w-10 h-10 text-cyan-400 mx-auto" />
               <h3 className="text-lg font-bold text-slate-100">
-                Noch keine einzelnen Lanzen oder Sterne gespeichert
+                {tr('No single Lances or Stars saved yet', 'Noch keine einzelnen Lanzen oder Sterne gespeichert')}
               </h3>
               <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
-                Klicke auf „Neue Lanze / Stern bauen“ oder speichere im
-                Matchmaker Team A bzw. Team B einzeln, um beliebige Lanzen
-                gegeneinander antreten zu lassen.
+                {tr(
+                  'Click "Build New Lance / Star" or save Team A / Team B individually from the Matchmaker to pit any forces against each other.',
+                  'Klicke auf „Neue Lanze / Stern bauen“ oder speichere im Matchmaker Team A bzw. Team B einzeln, um beliebige Lanzen gegeneinander antreten zu lassen.'
+                )}
               </p>
             </div>
           ) : (
@@ -1109,7 +1128,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                         </div>
                         <div className="text-right shrink-0">
                           <div className="text-base font-extrabold text-emerald-400">
-                            {tpl.totalBvA.toLocaleString('de-DE')}
+                            {tpl.totalBvA.toLocaleString(numLocale)}
                           </div>
                           <div className="text-[10px] uppercase text-slate-400 font-bold">
                             BV2
@@ -1152,7 +1171,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                             : 'bg-cockpit-bg border-amber-500/40 text-amber-300 hover:bg-amber-500/15'
                         }`}
                       >
-                        {isA ? '✓ Team A' : 'Als Team A'}
+                        {isA ? '✓ Team A' : tr('As Team A', 'Als Team A')}
                       </button>
 
                       <button
@@ -1168,13 +1187,13 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
                             : 'bg-cockpit-bg border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/15'
                         }`}
                       >
-                        {isB ? '✓ Team B' : 'Als Team B'}
+                        {isB ? '✓ Team B' : tr('As Team B', 'Als Team B')}
                       </button>
 
                       <button
                         type="button"
                         onClick={() => onDeleteTemplate(tpl.id)}
-                        aria-label="Template löschen"
+                        aria-label={tr('Delete template', 'Template löschen')}
                         className="min-w-[44px] min-h-[44px] rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 flex items-center justify-center"
                       >
                         <Trash2 className="w-4 h-4" />

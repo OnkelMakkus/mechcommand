@@ -27,6 +27,7 @@ import { ERA_YEAR_PRESETS, type PhysicalMiniature } from '../../types/hangar';
 import { matchesYearFilter } from '../../engine/matchmaker';
 import { exportMtf, parseMtf } from '../../engine/mtf';
 import { exportMul, parseMul } from '../../engine/mul';
+import { useI18n } from '../../i18n/I18nContext';
 
 // Keep tree-shakeable reference so sibling engine utilities are cleanly validated & available
 export const BROWSER_IMPORT_VALIDATORS = {
@@ -56,19 +57,23 @@ const PAGE_SIZE = 40;
 const YEAR_FLOOR = 2439;
 const YEAR_CEILING = 3155;
 
-const WEIGHT_CLASSES: Array<{ id: WeightClass | 'ALL'; label: string }> = [
-  { id: 'ALL', label: 'Alle Klassen' },
-  { id: 'Light', label: 'Leicht (20–35t)' },
-  { id: 'Medium', label: 'Mittel (40–55t)' },
-  { id: 'Heavy', label: 'Schwer (60–75t)' },
-  { id: 'Assault', label: 'Sturm (80–100t)' }
+const WEIGHT_CLASSES: Array<{
+  id: WeightClass | 'ALL';
+  en: string;
+  de: string;
+}> = [
+  { id: 'ALL', en: 'All Classes', de: 'Alle Klassen' },
+  { id: 'Light', en: 'Light (20–35t)', de: 'Leicht (20–35t)' },
+  { id: 'Medium', en: 'Medium (40–55t)', de: 'Mittel (40–55t)' },
+  { id: 'Heavy', en: 'Heavy (60–75t)', de: 'Schwer (60–75t)' },
+  { id: 'Assault', en: 'Assault (80–100t)', de: 'Sturm (80–100t)' }
 ];
 
-const TECH_BASES: Array<{ id: TechBase | 'ALL'; label: string }> = [
-  { id: 'ALL', label: 'Alle Techs' },
-  { id: 'Inner Sphere', label: 'Inner Sphere' },
-  { id: 'Clan', label: 'Clan' },
-  { id: 'Mixed', label: 'Mixed' }
+const TECH_BASES: Array<{ id: TechBase | 'ALL'; en: string; de: string }> = [
+  { id: 'ALL', en: 'All Tech Bases', de: 'Alle Techs' },
+  { id: 'Inner Sphere', en: 'Inner Sphere', de: 'Inner Sphere' },
+  { id: 'Clan', en: 'Clan', de: 'Clan' },
+  { id: 'Mixed', en: 'Mixed', de: 'Mixed' }
 ];
 
 const ERAS: Array<EraTag | 'ALL'> = [
@@ -102,6 +107,8 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
   onExportMtf,
   onAddToHangar
 }) => {
+  const { lang, tr } = useI18n();
+  const numLocale = lang === 'de' ? 'de-DE' : 'en-US';
   const [searchQuery, setSearchQuery] = useState('');
   const [techFilter, setTechFilter] = useState<TechBase | 'ALL'>('ALL');
   const [eraFilter, setEraFilter] = useState<EraTag | 'ALL'>('ALL');
@@ -349,22 +356,33 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
         const text = await file.text();
         const parsed = parseMtf(text);
         if (!parsed || !parsed.chassis) {
-          throw new Error(`Ungültige MTF-Struktur in ${file.name}`);
+          throw new Error(
+            tr(
+              `Invalid MTF structure in ${file.name}`,
+              `Ungültige MTF-Struktur in ${file.name}`
+            )
+          );
         }
         await onImportMtfFile(text);
         importedCount += 1;
       }
       setStatusFeedback({
         type: 'ok',
-        msg: `${importedCount} .mtf BattleMech-Datei(en) erfolgreich importiert!`
+        msg: tr(
+          `Successfully imported ${importedCount} .mtf BattleMech file(s)!`,
+          `${importedCount} .mtf BattleMech-Datei(en) erfolgreich importiert!`
+        )
       });
     } catch (err) {
       setStatusFeedback({
         type: 'err',
         msg:
           err instanceof Error
-            ? `MTF-Import fehlgeschlagen: ${err.message}`
-            : 'MTF-Import fehlgeschlagen.'
+            ? tr(
+                `MTF import failed: ${err.message}`,
+                `MTF-Import fehlgeschlagen: ${err.message}`
+              )
+            : tr('MTF import failed.', 'MTF-Import fehlgeschlagen.')
       });
     } finally {
       e.target.value = '';
@@ -381,21 +399,30 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
       const units = parseMul(text);
       if (!units || units.length === 0) {
         throw new Error(
-          'Keine gültigen BattleMech-Einheiten in der .mul Datei gefunden.'
+          tr(
+            'No valid BattleMech units found in the .mul file.',
+            'Keine gültigen BattleMech-Einheiten in der .mul Datei gefunden.'
+          )
         );
       }
       await onImportMulFile(text);
       setStatusFeedback({
         type: 'ok',
-        msg: `.mul Truppenliste mit ${units.length} Einheit(en) importiert!`
+        msg: tr(
+          `Imported .mul force list with ${units.length} unit(s)!`,
+          `.mul Truppenliste mit ${units.length} Einheit(en) importiert!`
+        )
       });
     } catch (err) {
       setStatusFeedback({
         type: 'err',
         msg:
           err instanceof Error
-            ? `MUL-Import fehlgeschlagen: ${err.message}`
-            : 'MUL-Import fehlgeschlagen.'
+            ? tr(
+                `MUL import failed: ${err.message}`,
+                `MUL-Import fehlgeschlagen: ${err.message}`
+              )
+            : tr('MUL import failed.', 'MUL-Import fehlgeschlagen.')
       });
     } finally {
       e.target.value = '';
@@ -450,12 +477,20 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
           <FileUp className="w-5 h-5 text-amber-400 shrink-0" />
           <div>
             <div className="text-sm font-bold text-slate-100">
-              MegaMekLab / MekBay Datei-Import
+              {tr(
+                'Import .mtf / .mul (MegaMekLab / MekBay)',
+                'MegaMekLab / MekBay Datei-Import'
+              )}
             </div>
             <div className="text-xs text-slate-400">
-              Importiere einzelne <code className="text-amber-300">.mtf</code>{' '}
-              BattleMechs oder komplette{' '}
-              <code className="text-cyan-300">.mul</code> Lanzen/Sterne
+              {tr('Import individual ', 'Importiere einzelne ')}
+              <code className="text-amber-300">.mtf</code>
+              {tr(
+                ' BattleMechs or complete ',
+                ' BattleMechs oder komplette '
+              )}
+              <code className="text-cyan-300">.mul</code>
+              {tr(' Lances / Stars', ' Lanzen/Sterne')}
             </div>
           </div>
         </div>
@@ -483,7 +518,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
             className="min-h-[44px] px-3.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors"
           >
             <Upload className="w-4 h-4" />
-            <span>.mtf Einzel-Mech laden</span>
+            <span>{tr('Import .mtf Mech', '.mtf Einzel-Mech laden')}</span>
           </button>
 
           <button
@@ -492,7 +527,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
             className="min-h-[44px] px-3.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/50 text-cyan-300 text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors"
           >
             <Upload className="w-4 h-4" />
-            <span>.mul Truppenliste laden</span>
+            <span>{tr('Import .mul Force List', '.mul Truppenliste laden')}</span>
           </button>
         </div>
       </div>
@@ -508,6 +543,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
           <span>{statusFeedback.msg}</span>
           <button
             type="button"
+            aria-label={tr('Dismiss message', 'Meldung schließen')}
             onClick={() => setStatusFeedback(null)}
             className="min-w-[44px] min-h-[44px] flex items-center justify-center"
           >
@@ -526,14 +562,17 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Suche Chassis, Modell, Jahr, Waffe oder Rolle (z. B. WHM-6R, 3050, Timber Wolf)..."
+              placeholder={tr(
+                'Search chassis, model, year, weapon, or role (e.g. WHM-6R, 3050, Timber Wolf)...',
+                'Suche Chassis, Modell, Jahr, Waffe oder Rolle (z. B. WHM-6R, 3050, Timber Wolf)...'
+              )}
               className="w-full min-h-[46px] pl-11 pr-10 rounded-lg bg-cockpit-bg border border-cockpit-border text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                aria-label="Suche löschen"
+                aria-label={tr('Clear search', 'Suche löschen')}
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
@@ -545,16 +584,28 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortField)}
-              aria-label="Sortierung"
+              aria-label={tr('Sort order', 'Sortierung')}
               className="min-h-[46px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200 focus:outline-none focus:border-cyan-400"
             >
-              <option value="name">Name (A–Z)</option>
-              <option value="bv2_asc">BV2 aufsteigend</option>
-              <option value="bv2_desc">BV2 absteigend</option>
-              <option value="tonnage_asc">Tonnage (20t → 100t)</option>
-              <option value="tonnage_desc">Tonnage (100t → 20t)</option>
-              <option value="year_asc">Einführungsjahr (älteste zuerst)</option>
-              <option value="year_desc">Einführungsjahr (neueste zuerst)</option>
+              <option value="name">{tr('Name (A–Z)', 'Name (A–Z)')}</option>
+              <option value="bv2_asc">
+                {tr('BV2 (Low → High)', 'BV2 aufsteigend')}
+              </option>
+              <option value="bv2_desc">
+                {tr('BV2 (High → Low)', 'BV2 absteigend')}
+              </option>
+              <option value="tonnage_asc">
+                {tr('Tonnage (20t → 100t)', 'Tonnage (20t → 100t)')}
+              </option>
+              <option value="tonnage_desc">
+                {tr('Tonnage (100t → 20t)', 'Tonnage (100t → 20t)')}
+              </option>
+              <option value="year_asc">
+                {tr('Intro Year (Oldest first)', 'Einführungsjahr (älteste zuerst)')}
+              </option>
+              <option value="year_desc">
+                {tr('Intro Year (Newest first)', 'Einführungsjahr (neueste zuerst)')}
+              </option>
             </select>
 
             <button
@@ -563,7 +614,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
               className="lg:hidden min-h-[46px] px-3.5 rounded-lg bg-cockpit-card border border-cockpit-border text-slate-200 font-semibold flex items-center gap-1.5"
             >
               <Filter className="w-4 h-4 text-amber-400" />
-              <span>Filter</span>
+              <span>{tr('Filters', 'Filter')}</span>
             </button>
           </div>
         </div>
@@ -580,7 +631,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
             }`}
           >
             <Box className="w-4 h-4" />
-            <span>Nur meine Miniaturen</span>
+            <span>{tr('Only My Miniatures', 'Nur meine Miniaturen')}</span>
           </button>
 
           <button
@@ -593,7 +644,12 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
             }`}
           >
             <Sparkles className="w-4 h-4" />
-            <span>Nur Custom Mechs ({customMechs.length})</span>
+            <span>
+              {tr(
+                `Only Custom Mechs (${customMechs.length})`,
+                `Nur Custom Mechs (${customMechs.length})`
+              )}
+            </span>
           </button>
 
           {hasActiveFilter && (
@@ -602,19 +658,19 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
               onClick={resetAllFilters}
               className="min-h-[44px] px-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-bold hover:bg-red-500/20"
             >
-              Filter zurücksetzen
+              {tr('Reset Filters', 'Filter zurücksetzen')}
             </button>
           )}
 
           <div className="ml-auto text-xs sm:text-sm text-slate-400 font-medium">
             <span className="text-amber-400 font-bold">
-              {filteredMechs.length.toLocaleString('de-DE')}
+              {filteredMechs.length.toLocaleString(numLocale)}
             </span>{' '}
-            Treffer
+            {tr('matches', 'Treffer')}
           </div>
         </div>
 
-        {/* Detailed Filters + Jahres-Range (Always open on lg+, collapsible on mobile) */}
+        {/* Detailed Filters + Year Range (Always open on lg+, collapsible on mobile) */}
         <div
           className={`${
             showFiltersMobile ? 'block' : 'hidden lg:block'
@@ -623,7 +679,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Tech-Base
+                {tr('Tech Base', 'Tech-Base')}
               </label>
               <select
                 value={techFilter}
@@ -634,7 +690,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
               >
                 {TECH_BASES.map((tb) => (
                   <option key={tb.id} value={tb.id}>
-                    {tb.label}
+                    {tr(tb.en, tb.de)}
                   </option>
                 ))}
               </select>
@@ -642,7 +698,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
 
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Ära (Katalog-Tag)
+                {tr('Era (Catalog Tag)', 'Ära (Katalog-Tag)')}
               </label>
               <select
                 value={eraFilter}
@@ -651,7 +707,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
               >
                 {ERAS.map((era) => (
                   <option key={era} value={era}>
-                    {era === 'ALL' ? 'Alle Ären' : era}
+                    {era === 'ALL' ? tr('All Eras', 'Alle Ären') : era}
                   </option>
                 ))}
               </select>
@@ -659,7 +715,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
 
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Gewichtsklasse
+                {tr('Weight Class', 'Gewichtsklasse')}
               </label>
               <select
                 value={weightFilter}
@@ -670,7 +726,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
               >
                 {WEIGHT_CLASSES.map((wc) => (
                   <option key={wc.id} value={wc.id}>
-                    {wc.label}
+                    {tr(wc.en, wc.de)}
                   </option>
                 ))}
               </select>
@@ -678,7 +734,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
 
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                BV2 Minimum
+                {tr('Min BV2', 'BV2 Minimum')}
               </label>
               <input
                 type="number"
@@ -686,14 +742,14 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                 step={100}
                 value={bvMin}
                 onChange={(e) => setBvMin(e.target.value)}
-                placeholder="z. B. 800"
+                placeholder={tr('e.g. 800', 'z. B. 800')}
                 className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200 placeholder-slate-500"
               />
             </div>
 
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                BV2 Maximum
+                {tr('Max BV2', 'BV2 Maximum')}
               </label>
               <input
                 type="number"
@@ -701,7 +757,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                 step={100}
                 value={bvMax}
                 onChange={(e) => setBvMax(e.target.value)}
-                placeholder="z. B. 2500"
+                placeholder={tr('e.g. 2500', 'z. B. 2500')}
                 className="w-full min-h-[44px] px-3 rounded-lg bg-cockpit-bg border border-cockpit-border text-sm text-slate-200 placeholder-slate-500"
               />
             </div>
@@ -712,7 +768,12 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
                 <Calendar className="w-4 h-4 text-amber-400" />
-                <span>Jahres-Zeitfenster ({YEAR_FLOOR}–3151+)</span>
+                <span>
+                  {tr(
+                    `Year Range (${YEAR_FLOOR}–3151+)`,
+                    `Jahres-Zeitfenster (${YEAR_FLOOR}–3151+)`
+                  )}
+                </span>
               </div>
               <button
                 type="button"
@@ -723,7 +784,8 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                     : 'bg-cockpit-panel border-cockpit-border text-slate-300'
                 }`}
               >
-                Ältere Chassis zulassen: {includeEarlierYears ? 'EIN' : 'AUS'}
+                {tr('Allow Earlier Chassis:', 'Ältere Chassis zulassen:')}{' '}
+                {includeEarlierYears ? tr('ON', 'EIN') : tr('OFF', 'AUS')}
               </button>
             </div>
 
@@ -734,8 +796,8 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                 max={YEAR_CEILING}
                 value={yearMin}
                 onChange={(e) => setYearMin(e.target.value)}
-                placeholder="Von Jahr (z. B. 3025)"
-                aria-label="Von Jahr"
+                placeholder={tr('From Year (e.g. 3025)', 'Von Jahr (z. B. 3025)')}
+                aria-label={tr('From Year', 'Von Jahr')}
                 className="w-40 min-h-[44px] px-3 rounded-lg bg-cockpit-panel border border-cockpit-border text-sm text-slate-200 placeholder-slate-500"
               />
               <span className="text-slate-400 font-bold">–</span>
@@ -745,8 +807,8 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                 max={YEAR_CEILING}
                 value={yearMax}
                 onChange={(e) => setYearMax(e.target.value)}
-                placeholder="Bis Jahr (z. B. 3052)"
-                aria-label="Bis Jahr"
+                placeholder={tr('To Year (e.g. 3052)', 'Bis Jahr (z. B. 3052)')}
+                aria-label={tr('To Year', 'Bis Jahr')}
                 className="w-40 min-h-[44px] px-3 rounded-lg bg-cockpit-panel border border-cockpit-border text-sm text-amber-300 placeholder-slate-500"
               />
 
@@ -757,6 +819,10 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                       ? !yearMin && !yearMax
                       : yearMin === String(preset.yearMin) &&
                         yearMax === String(preset.yearMax);
+                  const presetLabel =
+                    preset.id === 'all'
+                      ? tr('All Years', 'Alle Jahre')
+                      : preset.label;
                   return (
                     <button
                       key={preset.id}
@@ -768,7 +834,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                           : 'bg-cockpit-panel border-cockpit-border text-slate-300 hover:border-amber-400/50'
                       }`}
                     >
-                      {preset.label}
+                      {presetLabel}
                     </button>
                   );
                 })}
@@ -782,7 +848,10 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
       {visibleMechs.length === 0 ? (
         <div className="bg-cockpit-panel border border-cockpit-border rounded-xl p-8 text-center space-y-3">
           <p className="text-slate-300 font-semibold">
-            Keine BattleMechs für diese Filterkombination gefunden.
+            {tr(
+              'No BattleMechs found matching these filters.',
+              'Keine BattleMechs für diese Filterkombination gefunden.'
+            )}
           </p>
           {hasActiveFilter && (
             <button
@@ -790,7 +859,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
               onClick={resetAllFilters}
               className="min-h-[44px] px-4 rounded-lg bg-amber-500 text-slate-950 font-bold"
             >
-              Alle Filter zurücksetzen
+              {tr('Reset All Filters', 'Alle Filter zurücksetzen')}
             </button>
           )}
         </div>
@@ -839,7 +908,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
 
                       <div className="text-right shrink-0">
                         <div className="text-lg font-extrabold text-emerald-400 leading-none">
-                          {mech.bv2.toLocaleString('de-DE')}
+                          {mech.bv2.toLocaleString(numLocale)}
                         </div>
                         <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mt-0.5">
                           BV2
@@ -859,7 +928,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                       <div className="bg-cockpit-bg border border-cockpit-border rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
                         <Shield className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                         <span className="font-bold text-slate-200">
-                          {mech.totalArmor} Pz.
+                          {mech.totalArmor} {tr('Arm.', 'Pz.')}
                         </span>
                       </div>
 
@@ -869,7 +938,10 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                           onAddToHangar(mech.chassis);
                           flashAction(`hangar-${mech.id}`);
                         }}
-                        title="1 Miniatur dieses Chassis zum Hangar hinzufügen"
+                        title={tr(
+                          'Add 1 miniature of this chassis to Hangar',
+                          '1 Miniatur dieses Chassis zum Hangar hinzufügen'
+                        )}
                         className={`min-h-[38px] rounded-lg px-2 py-1.5 border flex items-center justify-center gap-1 font-bold transition-colors ${
                           ownedInfo
                             ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
@@ -884,7 +956,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                         ) : ownedInfo ? (
                           <span>📦 {ownedInfo.qty}× Mini</span>
                         ) : (
-                          <span>+ Hangar</span>
+                          <span>+ {tr('Hangar', 'Hangar')}</span>
                         )}
                       </button>
                     </div>
@@ -902,7 +974,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                         ))}
                         {mech.weaponSummary.length > 6 && (
                           <span className="text-[11px] px-1.5 py-0.5 text-slate-400">
-                            +{mech.weaponSummary.length - 6} weitere
+                            +{mech.weaponSummary.length - 6} {tr('more', 'weitere')}
                           </span>
                         )}
                       </div>
@@ -949,7 +1021,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
                       className="min-h-[44px] px-2 rounded-lg bg-cockpit-card hover:bg-slate-700/60 border border-cockpit-border text-slate-200 text-xs font-bold flex items-center justify-center gap-1 transition-colors"
                     >
                       <Wrench className="w-3.5 h-3.5 text-cyan-400" />
-                      <span>Im Lab umbauen</span>
+                      <span>{tr('Edit in MechLab', 'Im Lab umbauen')}</span>
                     </button>
 
                     <button
@@ -970,8 +1042,10 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
           {visibleCount < filteredMechs.length && (
             <div className="pt-4 flex flex-col items-center gap-2">
               <div className="text-xs text-slate-400">
-                Zeige {visibleMechs.length} von{' '}
-                {filteredMechs.length.toLocaleString('de-DE')} BattleMechs
+                {tr(
+                  `Showing ${visibleMechs.length} of ${filteredMechs.length.toLocaleString(numLocale)} BattleMechs`,
+                  `Zeige ${visibleMechs.length} von ${filteredMechs.length.toLocaleString(numLocale)} BattleMechs`
+                )}
               </div>
               <button
                 type="button"
@@ -980,7 +1054,7 @@ export const MechBrowserView: React.FC<MechBrowserViewProps> = ({
               >
                 <ChevronDown className="w-5 h-5" />
                 <span>
-                  Mehr laden (+
+                  {tr('Load More', 'Mehr laden')} (+
                   {Math.min(PAGE_SIZE, filteredMechs.length - visibleCount)})
                 </span>
               </button>

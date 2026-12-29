@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useI18n } from '../../i18n/I18nContext';
 import type { CombatMechState } from '../../types/combat';
 import {
   DEFAULT_GATOR_CONTEXT,
@@ -56,13 +57,13 @@ const btn =
 const off = 'border-cockpit-border bg-cockpit-bg text-slate-200 hover:border-cockpit-cyan';
 const on = 'border-cockpit-cyan bg-cyan-900/50 text-cockpit-cyan';
 
-const ARC_LABELS: Array<[HitArc, string]> = [
-  ['Front', 'Front'],
-  ['Left', 'Links'],
-  ['Right', 'Rechts'],
-  ['Rear', 'Rückseite'],
-  ['Punch', 'Punch'],
-  ['Kick', 'Kick']
+const ARC_LABELS: Array<[HitArc, string, string]> = [
+  ['Front', 'Front', 'Front'],
+  ['Left', 'Left', 'Links'],
+  ['Right', 'Right', 'Rechts'],
+  ['Rear', 'Rear', 'Rückseite'],
+  ['Punch', 'Punch', 'Punch'],
+  ['Kick', 'Kick', 'Kick']
 ];
 
 export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
@@ -71,6 +72,7 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
   onCtxChange,
   clusterRequest
 }) => {
+  const { tr } = useI18n();
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState<Tab>('gator');
   const [preset, setPreset] = useState<ClusterPreset>(CLUSTER_PRESETS[3]);
@@ -117,7 +119,7 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
         onClick={() => setOpen(!open)}
         className="flex min-h-[44px] w-full items-center justify-between px-3 text-sm font-bold uppercase tracking-wider text-slate-200"
       >
-        <span>Kampf-Assistent</span>
+        <span>{tr('Combat Assistant', 'Kampf-Assistent')}</span>
         <span className="text-cockpit-cyan">{open ? '▲' : '▼'}</span>
       </button>
       {open && (
@@ -125,9 +127,9 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
           <div className="grid grid-cols-3 gap-2">
             {(
               [
-                ['gator', 'GATOR & Ziel'],
-                ['cluster', 'Cluster / Raketen'],
-                ['hits', 'Trefferzonen & PSR']
+                ['gator', tr('GATOR', 'GATOR & Ziel')],
+                ['cluster', tr('Missiles/Cluster', 'Cluster / Raketen')],
+                ['hits', tr('Hit Locations & PSR', 'Trefferzonen & PSR')]
               ] as Array<[Tab, string]>
             ).map(([t, label]) => (
               <button key={t} type="button" onClick={() => setTab(t)} className={`${btn} text-xs ${tab === t ? on : off}`}>
@@ -139,7 +141,7 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
           {tab === 'gator' && (
             <div className="space-y-3">
               <div>
-                <div className="mb-1 text-xs font-bold text-slate-400">Entfernung (Hexfelder)</div>
+                <div className="mb-1 text-xs font-bold text-slate-400">{tr('Range (hexes)', 'Entfernung (Hexfelder)')}</div>
                 <div className="flex items-center gap-2">
                   <button type="button" className={`${btn} ${off}`} onClick={() => patch({ distanceHexes: Math.max(1, ctx.distanceHexes - 1) })}>
                     −
@@ -158,7 +160,7 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
                 </div>
               </div>
               <div>
-                <div className="mb-1 text-xs font-bold text-slate-400">Ziel-Bewegungsmodifikator (TMM)</div>
+                <div className="mb-1 text-xs font-bold text-slate-400">{tr('Target Movement Modifier (TMM)', 'Ziel-Bewegungsmodifikator (TMM)')}</div>
                 <div className="flex flex-wrap gap-2">
                   {[0, 1, 2, 3, 4, 5, 6].map((m) => (
                     <button key={m} type="button" className={`${btn} ${ctx.targetMovementMod === m ? on : off}`} onClick={() => patch({ targetMovementMod: m })}>
@@ -169,39 +171,39 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={`${btn} ${ctx.lightWoods > 0 ? on : off}`} onClick={() => patch({ lightWoods: ctx.lightWoods ? 0 : 1 })}>
-                  L. Wald +1
+                  {tr('Light Woods +1', 'L. Wald +1')}
                 </button>
                 <button type="button" className={`${btn} ${ctx.heavyWoods > 0 ? on : off}`} onClick={() => patch({ heavyWoods: ctx.heavyWoods ? 0 : 1 })}>
-                  H. Wald +2
+                  {tr('Heavy Woods +2', 'H. Wald +2')}
                 </button>
                 <button type="button" className={`${btn} ${ctx.partialCover ? on : off}`} onClick={() => patch({ partialCover: !ctx.partialCover })}>
-                  Teildeckung +1
+                  {tr('Partial Cover +1', 'Teildeckung +1')}
                 </button>
                 <button type="button" className={`${btn} ${ctx.targetJumping ? on : off}`} onClick={() => patch({ targetJumping: !ctx.targetJumping })}>
-                  Ziel springt +1
+                  {tr('Target Jumped +1', 'Ziel springt +1')}
                 </button>
                 <button
                   type="button"
                   className={`${btn} ${ctx.targetProne !== 'none' ? on : off}`}
                   onClick={() => patch({ targetProne: ctx.targetProne === 'none' ? 'adjacent' : ctx.targetProne === 'adjacent' ? 'ranged' : 'none' })}
                 >
-                  Liegend {ctx.targetProne === 'adjacent' ? '(nah −2)' : ctx.targetProne === 'ranged' ? '(fern +1)' : ''}
+                  {tr('Prone', 'Liegend')} {ctx.targetProne === 'adjacent' ? tr('(adjacent −2)', '(nah −2)') : ctx.targetProne === 'ranged' ? tr('(ranged +1)', '(fern +1)') : ''}
                 </button>
                 <button type="button" className={`${btn} ${ctx.targetImmobile ? on : off}`} onClick={() => patch({ targetImmobile: !ctx.targetImmobile })}>
-                  Bewegungsunfähig −4
+                  {tr('Immobile −4', 'Bewegungsunfähig −4')}
                 </button>
                 <button
                   type="button"
                   className={`${btn} ${ctx.secondaryTarget !== 'none' ? on : off}`}
                   onClick={() => patch({ secondaryTarget: ctx.secondaryTarget === 'none' ? 'front' : ctx.secondaryTarget === 'front' ? 'rear_side' : 'none' })}
                 >
-                  2. Ziel {ctx.secondaryTarget === 'front' ? '+1' : ctx.secondaryTarget === 'rear_side' ? '+2' : ''}
+                  {tr('2nd Target', '2. Ziel')} {ctx.secondaryTarget === 'front' ? '+1' : ctx.secondaryTarget === 'rear_side' ? '+2' : ''}
                 </button>
                 <button type="button" className={`${btn} border-red-700 bg-red-950/40 text-red-200`} onClick={() => onCtxChange({ ...DEFAULT_GATOR_CONTEXT })}>
-                  Reset
+                  {tr('Reset', 'Reset')}
                 </button>
               </div>
-              <div className="text-[11px] text-slate-400">Die Ziel-Nummern (TN) erscheinen direkt in der Waffenliste.</div>
+              <div className="text-[11px] text-slate-400">{tr('Target numbers (TN) appear directly in the weapon list.', 'Die Ziel-Nummern (TN) erscheinen direkt in der Waffenliste.')}</div>
             </div>
           )}
 
@@ -223,7 +225,7 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
                 ))}
               </div>
               <div className="text-xs text-slate-400">
-                Aktiv: <span className="font-bold text-white">{preset.label}</span> (Cluster {preset.size}, {preset.dmg} Schaden/Treffer)
+                {tr('Active', 'Aktiv')}: <span className="font-bold text-white">{preset.label}</span> (Cluster {preset.size}, {preset.dmg} {tr('damage/hit', 'Schaden/Treffer')})
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={`${btn} ${artemis ? on : off}`} onClick={() => setArtemis(!artemis)}>
@@ -243,17 +245,17 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
                   </button>
                 ))}
                 <button type="button" className={`${btn} px-0 text-[11px] ${off}`} onClick={() => setRoll(roll2d6())}>
-                  2D6 würfeln
+                  {tr('Roll 2D6', '2D6 würfeln')}
                 </button>
               </div>
               <div className="rounded-lg border border-cockpit-border bg-cockpit-bg p-3 text-center">
                 {hits === null ? (
-                  <div className="text-sm text-slate-400">2D6-Wurf wählen</div>
+                  <div className="text-sm text-slate-400">{tr('Select 2D6 roll', '2D6-Wurf wählen')}</div>
                 ) : (
                   <>
-                    <div className="text-xs text-slate-400">Treffer{roll !== null && !streak ? ` (Wurf ${roll}${mod ? `+${mod}` : ''})` : ''}</div>
+                    <div className="text-xs text-slate-400">{tr('Hits', 'Treffer')}{roll !== null && !streak ? ` (${tr('Roll', 'Wurf')} ${roll}${mod ? `+${mod}` : ''})` : ''}</div>
                     <div className="text-4xl font-black text-cockpit-cyan">{hits}</div>
-                    <div className="mt-1 text-sm font-bold text-amber-300">Schadensgruppen: {groups.join(' + ') || '—'}</div>
+                    <div className="mt-1 text-sm font-bold text-amber-300">{tr('Damage groups', 'Schadensgruppen')}: {groups.join(' + ') || '—'}</div>
                   </>
                 )}
               </div>
@@ -263,7 +265,7 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
           {tab === 'hits' && (
             <div className="space-y-3">
               <div className="grid grid-cols-3 gap-2">
-                {ARC_LABELS.map(([a, label]) => (
+                {ARC_LABELS.map(([a, en, de]) => (
                   <button
                     key={a}
                     type="button"
@@ -273,7 +275,7 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
                       setLocRoll(null);
                     }}
                   >
-                    {label}
+                    {tr(en, de)}
                   </button>
                 ))}
               </div>
@@ -287,27 +289,27 @@ export const CombatRulesAssistant: React.FC<CombatRulesAssistantProps> = ({
                   </button>
                 ))}
                 <button type="button" className={`${btn} text-xs ${off}`} onClick={() => setLocRoll(oneDie ? roll1d6() : roll2d6())}>
-                  {oneDie ? '1D6' : '2D6'} würfeln
+                  {tr('Roll', 'Würfeln')} {oneDie ? '1D6' : '2D6'}
                 </button>
               </div>
               {loc && (
                 <div className="rounded-lg border border-cockpit-border bg-cockpit-bg p-2 text-center text-lg font-black text-amber-300">
                   {loc.location}
-                  {loc.rear ? ' (Rück)' : ''}
-                  {loc.criticalThreat ? ' – Krit-Chance!' : ''}
+                  {loc.rear ? tr(' (Rear)', ' (Rück)') : ''}
+                  {loc.criticalThreat ? tr(' – Crit chance!', ' – Krit-Chance!') : ''}
                 </div>
               )}
 
               <div className="border-t border-cockpit-border pt-3">
-                <div className="mb-2 text-xs font-bold uppercase text-slate-400">PSR-Rechner</div>
+                <div className="mb-2 text-xs font-bold uppercase text-slate-400">{tr('PSR Calculator', 'PSR-Rechner')}</div>
                 <div className="flex flex-wrap gap-2">
                   {(
                     [
-                      ['damage20Plus', '20+ Schaden'],
-                      ['standingUp', 'Aufstehen'],
-                      ['kicked', 'Tritt'],
+                      ['damage20Plus', tr('20+ Damage', '20+ Schaden')],
+                      ['standingUp', tr('Standing Up', 'Aufstehen')],
+                      ['kicked', tr('Kicked', 'Tritt')],
                       ['chargeOrDfa', 'Charge/DFA'],
-                      ['waterOrIce', 'Wasser/Eis']
+                      ['waterOrIce', tr('Water/Ice', 'Wasser/Eis')]
                     ] as const
                   ).map(([k, label]) => (
                     <button key={k} type="button" className={`${btn} text-xs ${psr[k] ? on : off}`} onClick={() => setPsr({ ...psr, [k]: !psr[k] })}>

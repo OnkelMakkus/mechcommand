@@ -138,3 +138,42 @@ export function getArmorHealthColor(current: number, max: number, destroyed: boo
     textClass: 'text-red-400'
   };
 }
+
+export type LabelLang = 'en' | 'de';
+
+export function getEnglishZoneName(zone: ArmorZone, isQuad: boolean): string {
+  switch (zone) {
+    case 'HD': return 'Head (HD)';
+    case 'CT': return 'Center Torso (Front)';
+    case 'CTR': return 'Center Torso (Rear)';
+    case 'LT': return 'Left Torso (Front)';
+    case 'LTR': return 'Left Torso (Rear)';
+    case 'RT': return 'Right Torso (Front)';
+    case 'RTR': return 'Right Torso (Rear)';
+    case 'LA': return isQuad ? 'Front Left Leg (FLL)' : 'Left Arm (LA)';
+    case 'RA': return isQuad ? 'Front Right Leg (FRL)' : 'Right Arm (RA)';
+    case 'LL': return isQuad ? 'Rear Left Leg (RLL)' : 'Left Leg (LL)';
+    case 'RL': return isQuad ? 'Rear Right Leg (RRL)' : 'Right Leg (RL)';
+  }
+}
+
+export function getEnglishLocationName(loc: HitLocation, isQuad: boolean): string {
+  switch (loc) {
+    case 'HD': return 'Head';
+    case 'CT': return 'Center Torso';
+    case 'LT': return 'Left Torso';
+    case 'RT': return 'Right Torso';
+    case 'LA': return isQuad ? 'Front Left Leg' : 'Left Arm';
+    case 'RA': return isQuad ? 'Front Right Leg' : 'Right Arm';
+    case 'LL': return isQuad ? 'Rear Left Leg' : 'Left Leg';
+    case 'RL': return isQuad ? 'Rear Right Leg' : 'Right Leg';
+  }
+}
+
+export function getZoneLabel(zone: ArmorZone, lang: LabelLang, isQuad = false): string {
+  return lang === 'de' ? getGermanZoneName(zone, isQuad) : getEnglishZoneName(zone, isQuad);
+}
+
+export function getLocationLabel(loc: HitLocation, lang: LabelLang, isQuad = false): string {
+  return lang === 'de' ? getGermanLocationName(loc, isQuad) : getEnglishLocationName(loc, isQuad);
+}
