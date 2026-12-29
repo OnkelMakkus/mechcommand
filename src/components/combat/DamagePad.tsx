@@ -192,7 +192,9 @@ export const DamagePad: React.FC<DamagePadProps> = ({
           {/* Internal Structure */}
           <div className="rounded-lg border border-cockpit-border/80 bg-cockpit-card/70 p-2.5">
             <div className="mb-1 flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-300">Interne Struktur ({loc})</span>
+              <span className="font-semibold text-slate-300">
+                {tr('Internal Structure', 'Interne Struktur')} ({loc})
+              </span>
               <span
                 className={`font-mono text-sm font-black ${
                   isCur === 0

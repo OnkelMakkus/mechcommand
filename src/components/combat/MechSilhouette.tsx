@@ -229,7 +229,11 @@ export const MechSilhouette: React.FC<MechSilhouetteProps> = ({
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
           <Shield className="h-4 w-4 text-cockpit-amber" />
-          <span className="font-bt tracking-widest">{isQuad ? 'Quad-Panzerung' : 'Panzerungs-Diagramm'}</span>
+          <span className="font-bt tracking-widest">
+            {isQuad
+              ? tr('Quad Armor', 'Quad-Panzerung')
+              : tr('Armor Diagram', 'Panzerungs-Diagramm')}
+          </span>
         </div>
 
         <div

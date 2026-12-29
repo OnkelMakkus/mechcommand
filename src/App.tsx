@@ -555,9 +555,14 @@ export default function App() {
           allowAnyVariant: !exactModel
         });
       }
-      showToast(`${chassis} im Miniaturen-Hangar gespeichert`);
+      showToast(
+        tr(
+          `${chassis} saved to Miniatures Hangar`,
+          `${chassis} im Miniaturen-Hangar gespeichert`
+        )
+      );
     },
-    [hangar, handleSaveMiniature, showToast]
+    [hangar, handleSaveMiniature, showToast, tr]
   );
 
   // --- Templates Handlers ---
@@ -567,9 +572,9 @@ export default function App() {
       const refreshed = await getTemplates();
       setTemplates(refreshed);
       pushSectionIfLoggedIn('templates', refreshed);
-      showToast(`Template „${template.name}“ gespeichert!`);
+      showToast(tr(`Template "${template.name}" saved!`, `Template „${template.name}“ gespeichert!`));
     },
-    [pushSectionIfLoggedIn, showToast]
+    [pushSectionIfLoggedIn, showToast, tr]
   );
 
   const handleDeleteTemplate = useCallback(
@@ -578,9 +583,9 @@ export default function App() {
       const refreshed = await getTemplates();
       setTemplates(refreshed);
       pushSectionIfLoggedIn('templates', refreshed);
-      showToast('Template gelöscht');
+      showToast(tr('Template deleted', 'Template gelöscht'));
     },
-    [pushSectionIfLoggedIn, showToast]
+    [pushSectionIfLoggedIn, showToast, tr]
   );
 
   const handleLaunchTemplateMatchup = useCallback(
@@ -616,7 +621,7 @@ export default function App() {
         }
       }
       if (instances.length === 0) {
-        showToast('Konnte keine Mechs aus dem Template laden.');
+        showToast(tr('Could not load any mechs from template.', 'Konnte keine Mechs aus dem Template laden.'));
         return;
       }
       if (aName) setTeamAName(aName);
@@ -624,9 +629,14 @@ export default function App() {
       commitCombatChange(instances);
       setActiveMechId(instances[0].instanceId);
       setActiveTab('combat');
-      showToast(`Aufstellung gestartet (${teamA.length} vs ${teamB.length})`);
+      showToast(
+        tr(
+          `Deployment launched (${teamA.length} vs ${teamB.length})`,
+          `Aufstellung gestartet (${teamA.length} vs ${teamB.length})`
+        )
+      );
     },
-    [resolveMechById, commitCombatChange, showToast]
+    [resolveMechById, commitCombatChange, showToast, tr]
   );
 
   const handleShareTemplate = useCallback(
@@ -679,15 +689,20 @@ export default function App() {
     async (matchup: MatchupResult) => {
       const instances = await buildCombatFromMatchup(matchup);
       if (instances.length === 0) {
-        showToast('Konnte keine Mechs aus dem Matchup laden.');
+        showToast(tr('Could not load any mechs from matchup.', 'Konnte keine Mechs aus dem Matchup laden.'));
         return;
       }
       commitCombatChange(instances);
       setActiveMechId(instances[0].instanceId);
       setActiveTab('combat');
-      showToast(`1v1 Matchup geladen (${matchup.teamA.length} vs ${matchup.teamB.length})`);
+      showToast(
+        tr(
+          `1v1 Matchup loaded (${matchup.teamA.length} vs ${matchup.teamB.length})`,
+          `1v1 Matchup geladen (${matchup.teamA.length} vs ${matchup.teamB.length})`
+        )
+      );
     },
-    [buildCombatFromMatchup, commitCombatChange, showToast]
+    [buildCombatFromMatchup, commitCombatChange, showToast, tr]
   );
 
   const handleShareMatchup = useCallback(
@@ -725,14 +740,14 @@ export default function App() {
     async (mechId: string, provided?: MechRecord) => {
       const full = await resolveMechById(mechId, provided);
       if (!full) {
-        showToast('Mech konnte nicht ins Labor geladen werden.');
+        showToast(tr('Could not load mech into MechLab.', 'Mech konnte nicht ins Labor geladen werden.'));
         return;
       }
       setLabInitialMech(full);
       setActiveTab('mechlab');
-      showToast(`${full.fullName} im MechLab geöffnet`);
+      showToast(tr(`${full.fullName} opened in MechLab`, `${full.fullName} im MechLab geöffnet`));
     },
-    [resolveMechById, showToast]
+    [resolveMechById, showToast, tr]
   );
 
   const handleImportMtfFile = useCallback(
@@ -824,9 +839,14 @@ export default function App() {
       const refreshed = await getCustomMechs();
       setCustomMechs(refreshed);
       pushSectionIfLoggedIn('customMechs', refreshed);
-      showToast(`Custom Mech gespeichert: ${mech.fullName} (BV2 ${mech.bv2})`);
+      showToast(
+        tr(
+          `Custom Mech saved: ${mech.fullName} (BV2 ${mech.bv2})`,
+          `Custom Mech gespeichert: ${mech.fullName} (BV2 ${mech.bv2})`
+        )
+      );
     },
-    [pushSectionIfLoggedIn, showToast]
+    [pushSectionIfLoggedIn, showToast, tr]
   );
 
   const handleDeleteCustomMech = useCallback(
@@ -835,9 +855,9 @@ export default function App() {
       const refreshed = await getCustomMechs();
       setCustomMechs(refreshed);
       pushSectionIfLoggedIn('customMechs', refreshed);
-      showToast('Custom Mech gelöscht');
+      showToast(tr('Custom Mech deleted', 'Custom Mech gelöscht'));
     },
-    [pushSectionIfLoggedIn, showToast]
+    [pushSectionIfLoggedIn, showToast, tr]
   );
 
   // --- Google Auth Handlers ---
@@ -1039,17 +1059,17 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-cockpit-bg text-slate-100">
+    <div className="min-h-[100dvh] flex flex-col bg-cockpit-bg text-slate-100 overflow-x-clip">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-cockpit-panel/95 backdrop-blur border-b border-cockpit-border px-2 sm:px-3 py-2">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-1.5 sm:gap-2">
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-cockpit-accent/15 border border-cockpit-accent/50 flex items-center justify-center shrink-0">
+      <header className="sticky top-0 z-30 bg-cockpit-panel/95 backdrop-blur border-b border-cockpit-border px-1.5 sm:px-3 py-2">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-1 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
+            <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-cockpit-accent/15 border border-cockpit-accent/50 flex items-center justify-center shrink-0">
               <Shield className="w-4 h-4 sm:w-5 sm:h-5 text-cockpit-accent" />
             </div>
-            <div className="shrink-0">
-              <div className="flex items-center gap-1.5">
-                <h1 className="font-bt text-[11px] sm:text-sm xl:text-base font-bold tracking-normal text-slate-100 whitespace-nowrap">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1">
+                <h1 className="font-bt text-[10px] sm:text-sm xl:text-base font-bold tracking-normal text-slate-100 whitespace-nowrap">
                   MECH<span className="text-cockpit-accent">COMMAND</span>
                 </h1>
                 {roomCode && (
@@ -1107,7 +1127,7 @@ export default function App() {
             {/* Language Toggle (EN / DE, English default) */}
             <button
               onClick={handleToggleLanguage}
-              className="flex items-center justify-center px-2 py-2 min-h-[42px] min-w-[38px] rounded-lg bg-cockpit-card hover:bg-cockpit-panel border border-cockpit-border text-cockpit-accent text-xs font-mono font-extrabold uppercase transition"
+              className="flex items-center justify-center px-1.5 sm:px-2 py-2 min-h-[40px] min-w-[34px] sm:min-w-[38px] rounded-lg bg-cockpit-card hover:bg-cockpit-panel border border-cockpit-border text-cockpit-accent text-xs font-mono font-extrabold uppercase transition"
               title={tr('Switch language (English / Deutsch)', 'Sprache wechseln (English / Deutsch)')}
             >
               {lang.toUpperCase()}
@@ -1116,7 +1136,7 @@ export default function App() {
             {/* Theme Toggle (80s CRT vs Modern) */}
             <button
               onClick={handleToggleTheme}
-              className="flex items-center justify-center gap-1 px-2 py-2 min-h-[42px] min-w-[40px] rounded-lg bg-cockpit-card hover:bg-cockpit-panel border border-cockpit-border text-cockpit-accent text-xs font-mono font-semibold transition"
+              className="flex items-center justify-center gap-1 px-1.5 sm:px-2 py-2 min-h-[40px] min-w-[34px] sm:min-w-[40px] rounded-lg bg-cockpit-card hover:bg-cockpit-panel border border-cockpit-border text-cockpit-accent text-xs font-mono font-semibold transition"
               title={
                 uiTheme === 'crt80s'
                   ? tr('Switch theme (current: 80s Tactical HUD)', 'Theme wechseln (aktuell: 80er Tactical HUD)')
@@ -1133,7 +1153,7 @@ export default function App() {
             {uiTheme === 'crt80s' && (
               <button
                 onClick={handleToggleScanlines}
-                className={`flex items-center justify-center px-2 py-2 min-h-[42px] min-w-[40px] rounded-lg border text-xs font-mono transition ${
+                className={`flex items-center justify-center px-1.5 sm:px-2 py-2 min-h-[40px] min-w-[34px] sm:min-w-[40px] rounded-lg border text-xs font-mono transition ${
                   scanlines
                     ? 'bg-cockpit-accent/15 border-cockpit-accent/50 text-cockpit-accent'
                     : 'bg-cockpit-card border-cockpit-border text-slate-400'
@@ -1151,7 +1171,7 @@ export default function App() {
             {/* Account & Cloud-Sync */}
             <button
               onClick={() => setAccountOpen(true)}
-              className={`relative flex items-center gap-1 px-2 py-2 min-h-[42px] min-w-[40px] rounded-lg border text-xs font-semibold transition ${
+              className={`relative flex items-center justify-center gap-1 px-1.5 sm:px-2 py-2 min-h-[40px] min-w-[34px] sm:min-w-[40px] rounded-lg border text-xs font-semibold transition ${
                 authUser
                   ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
                   : 'bg-cockpit-card hover:bg-cockpit-panel border-cockpit-border text-slate-300'
@@ -1178,7 +1198,7 @@ export default function App() {
             {/* Share / Live Room */}
             <button
               onClick={() => setShareOpen(true)}
-              className="flex items-center gap-1 px-2 sm:px-2.5 py-2 min-h-[42px] min-w-[40px] rounded-lg bg-cockpit-cyan/15 hover:bg-cockpit-cyan/25 border border-cockpit-cyan/50 text-cockpit-cyan text-xs font-semibold transition"
+              className="flex items-center justify-center gap-1 px-1.5 sm:px-2.5 py-2 min-h-[40px] min-w-[34px] sm:min-w-[40px] rounded-lg bg-cockpit-cyan/15 hover:bg-cockpit-cyan/25 border border-cockpit-cyan/50 text-cockpit-cyan text-xs font-semibold transition"
               title={tr('Share with opponent (QR / Live Room)', 'Mit Kumpel teilen (QR / Live-Raum)')}
             >
               <Share2 className="w-4 h-4" />
