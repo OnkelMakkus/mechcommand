@@ -119,6 +119,8 @@ export const HangarView: React.FC<HangarViewProps> = ({
   // Owned list filter
   const [hangarFilter, setHangarFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'wip'>('all');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [lastDeletedMini, setLastDeletedMini] = useState<PhysicalMiniature | null>(null);
 
   // Aggregate chassis map from catalog + custom mechs
   const variantsByChassis = useMemo(() => {
@@ -285,12 +287,26 @@ export const HangarView: React.FC<HangarViewProps> = ({
   };
 
   const handleAdjustQuantity = (mini: PhysicalMiniature, delta: number) => {
-    const nextQty = mini.quantity + delta;
-    if (nextQty <= 0) {
-      onDeleteMiniature(mini.id);
-    } else {
+    const nextQty = Math.max(1, mini.quantity + delta);
+    if (nextQty !== mini.quantity) {
       onSaveMiniature({ ...mini, quantity: nextQty });
     }
+  };
+
+  const handleRequestDelete = (mini: PhysicalMiniature) => {
+    if (confirmDeleteId === mini.id) {
+      setConfirmDeleteId(null);
+      setLastDeletedMini(mini);
+      onDeleteMiniature(mini.id);
+    } else {
+      setConfirmDeleteId(mini.id);
+    }
+  };
+
+  const handleUndoDelete = () => {
+    if (!lastDeletedMini) return;
+    onSaveMiniature(lastDeletedMini);
+    setLastDeletedMini(null);
   };
 
   const togglePackSelection = (packId: string) => {
@@ -646,6 +662,32 @@ export const HangarView: React.FC<HangarViewProps> = ({
           )}
         </div>
 
+        {lastDeletedMini && (
+          <div className="rounded-lg bg-amber-500/15 border border-amber-400/60 px-3.5 py-2.5 flex items-center justify-between gap-3 text-sm">
+            <span className="text-amber-200">
+              <strong>{lastDeletedMini.chassis}</strong> ({lastDeletedMini.quantity}×) wurde aus dem Hangar entfernt.
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleUndoDelete}
+                className="min-h-[38px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Rückgängig</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLastDeletedMini(null)}
+                aria-label="Hinweis schließen"
+                className="min-w-[34px] min-h-[38px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {hangar.length === 0 ? (
           <div className="rounded-xl border border-dashed border-cockpit-border bg-cockpit-bg/60 p-8 text-center space-y-3">
             <Box className="w-12 h-12 text-amber-400/70 mx-auto" />
@@ -768,9 +810,15 @@ export const HangarView: React.FC<HangarViewProps> = ({
 
                       <button
                         type="button"
+                        disabled={mini.quantity <= 1}
                         onClick={() => handleAdjustQuantity(mini, -1)}
                         aria-label={`${mini.chassis} reduzieren`}
-                        className="min-w-[40px] min-h-[44px] rounded-lg bg-cockpit-bg border border-cockpit-border hover:border-amber-400/60 flex items-center justify-center text-slate-200 active:bg-amber-500/20"
+                        title={
+                          mini.quantity <= 1
+                            ? 'Mindestens 1× (zum Entfernen Papierkorb nutzen)'
+                            : 'Anzahl um 1 verringern'
+                        }
+                        className="min-w-[40px] min-h-[44px] rounded-lg bg-cockpit-bg border border-cockpit-border hover:border-amber-400/60 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center text-slate-200 active:bg-amber-500/20"
                       >
                         <Minus className="w-4 h-4" />
                       </button>
@@ -790,11 +838,29 @@ export const HangarView: React.FC<HangarViewProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => onDeleteMiniature(mini.id)}
+                        onClick={() => handleRequestDelete(mini)}
+                        onBlur={() => {
+                          if (confirmDeleteId === mini.id) {
+                            setTimeout(() => setConfirmDeleteId((cur) => (cur === mini.id ? null : cur)), 200);
+                          }
+                        }}
                         aria-label={`${mini.chassis} löschen`}
-                        className="min-w-[40px] min-h-[44px] rounded-lg bg-red-500/10 border border-red-500/30 hover:bg-red-500/25 flex items-center justify-center text-red-400"
+                        title={
+                          confirmDeleteId === mini.id
+                            ? 'Erneut tippen zum endgültigen Entfernen'
+                            : 'Miniatur aus Hangar entfernen'
+                        }
+                        className={`min-h-[44px] rounded-lg border flex items-center justify-center transition-colors ${
+                          confirmDeleteId === mini.id
+                            ? 'px-2.5 bg-red-600 border-red-400 text-white text-xs font-bold'
+                            : 'min-w-[40px] bg-red-500/10 border-red-500/30 hover:bg-red-500/25 text-red-400'
+                        }`}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        {confirmDeleteId === mini.id ? (
+                          <span>Löschen?</span>
+                        ) : (
+                          <Trash2 className="w-4 h-4" />
+                        )}
                       </button>
                     </div>
                   </div>
