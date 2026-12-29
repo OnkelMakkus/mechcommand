@@ -289,18 +289,39 @@ export const HeatPilotPanel: React.FC<HeatPilotPanelProps> = ({
             )}
           </div>
 
-          {/* Kampf-Assistent */}
+          {/* Kampf-Assistent (GATOR, Cluster/Raketen, Trefferzonen & PSR) */}
           <button
             type="button"
             onClick={() => setAssistantOn((v) => !v)}
             aria-pressed={assistantOn}
-            className={`flex min-h-[48px] w-full items-center justify-center rounded-xl border px-3 text-sm font-black uppercase tracking-wider transition active:scale-[0.99] ${
+            className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-left transition active:scale-[0.99] ${
               assistantOn
-                ? 'border-cockpit-cyan bg-cyan-900/50 text-cockpit-cyan'
-                : 'border-cockpit-border bg-cockpit-panel text-slate-300'
+                ? 'border-cockpit-accent bg-cockpit-accent/20 text-cockpit-accent shadow-[0_0_12px_rgba(34,197,94,0.2)]'
+                : 'border-cockpit-accent/60 bg-cockpit-panel text-slate-100 hover:bg-cockpit-card'
             }`}
           >
-            Kampf-Assistent {assistantOn ? 'EIN' : 'AUS'}
+            <div className="flex items-center gap-2 min-w-0">
+              <Crosshair className="h-5 w-5 shrink-0 text-cockpit-accent" />
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-black uppercase tracking-wider truncate">
+                  Kampf-Assistent: GATOR · Raketen/Cluster · Zonen & PSR
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {assistantOn
+                    ? 'Aktiv: Zielwerte (TN & %) + Cluster-Buttons erscheinen direkt bei jeder Waffe'
+                    : 'Antippen für GATOR-Rechner, 2D6-Missile-Treffer, Trefferzonen & PSR'}
+                </div>
+              </div>
+            </div>
+            <span
+              className={`shrink-0 rounded px-2.5 py-1 font-mono text-xs font-black uppercase ${
+                assistantOn
+                  ? 'bg-cockpit-accent text-slate-950'
+                  : 'border border-cockpit-accent/50 bg-cockpit-bg text-cockpit-accent'
+              }`}
+            >
+              {assistantOn ? 'EIN' : 'ÖFFNEN'}
+            </span>
           </button>
           {assistantOn && (
             <CombatRulesAssistant
